@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 
 import uvicorn
+import home_api
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse
 
@@ -36,8 +37,6 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 GO2RTC_HOST = "localhost"  # go2rtc всегда локальный
 GO2RTC_PORT = 1984
 CAMERA_SRC = "webcam"  # имя источника в go2rtc (--camera-src)
-BATTERY_EMPTY_V = 13.2  # 4S Li-Ion/LiPo, приблизительная оценка
-BATTERY_FULL_V = 16.8
 WHEEL_BASE_M = 0.21294
 ROS_CONTAINER = "ros2_humble_tx2"
 
@@ -56,6 +55,7 @@ latest_power: Dict[str, Optional[float]] = {
     "voltage_v": None,
     "current_a": None,
     "updated_at": None,
+    "received": None,
 }
 last_cpu_sample: Optional[Tuple[int, int]] = None
 
@@ -66,7 +66,6 @@ import sys
 import time
 
 import rclpy
-from geometry_msgs.msg import Twist
 from rclpy.node import Node
 from std_msgs.msg import String
 
@@ -79,7 +78,7 @@ string_publishers = {{
     "/SET_COEFF": node.create_publisher(String, "/SET_COEFF", 10),
     "/SHUTDOWN": node.create_publisher(String, "/SHUTDOWN", 10),
 }}
-cmd_vel_pub = node.create_publisher(Twist, "/cmd_vel", 10)
+
 
 deadline = time.monotonic() + 0.5
 while time.monotonic() < deadline:
@@ -92,14 +91,7 @@ for line in sys.stdin:
     parts = command.split()
     try:
         name = parts[0]
-        if name == "SET_WHEELS_SPEED" and len(parts) >= 3:
-            left_mmps = float(parts[1])
-            right_mmps = float(parts[2])
-            msg = Twist()
-            msg.linear.x = ((left_mmps + right_mmps) / 2.0) / 1000.0
-            msg.angular.z = (right_mmps - left_mmps) / (WHEEL_BASE_M * 1000.0)
-            cmd_vel_pub.publish(msg)
-        elif name in ("SET_LED", "SET_COEFF", "SHUTDOWN"):
+        if name in ("SET_LED", "SET_COEFF", "SHUTDOWN"):
             msg = String()
             msg.data = "SHUTDOWN" if name == "SHUTDOWN" else command
             string_publishers["/" + name].publish(msg)
@@ -162,17 +154,8 @@ def ros_python_command(script: str) -> str:
 
 def ros_raw_reader_thread() -> None:
     global ros_reader_process
-    command = (
-        "python3 -u -c '"
-        "import rclpy\n"
-        "from rclpy.node import Node\n"
-        "from std_msgs.msg import String\n"
-        "rclpy.init()\n"
-        'node = Node("ecu_web_raw_reader")\n'
-        'node.create_subscription(String, "/ESP32_RAW", lambda msg: print(msg.data, flush=True), 50)\n'
-        "rclpy.spin(node)\n"
-        "'"
-    )
+    reader = Path(__file__).with_name("pid_telemetry.py").read_text(encoding="utf-8")
+    command = ros_python_command(reader)
     while not stop_event.is_set():
         try:
             ros_reader_process = subprocess.Popen(
@@ -292,6 +275,15 @@ def update_power_telemetry(line: str) -> None:
         latest_power["voltage_v"] = parse_optional_float(match.group(1))
         latest_power["current_a"] = parse_optional_float(match.group(2))
         latest_power["updated_at"] = time.time()
+        latest_power["received"] = time.monotonic()
+
+
+def recent_voltage() -> Optional[float]:
+    with telemetry_lock:
+        received = latest_power["received"]
+        if received is None or time.monotonic() - received > 0.7:
+            return None
+        return latest_power["voltage_v"]
 
 
 def read_cpu_percent() -> Optional[float]:
@@ -357,13 +349,6 @@ def read_system_uptime_s() -> Optional[int]:
         return None
 
 
-def voltage_to_battery_percent(voltage: Optional[float]) -> Optional[int]:
-    if voltage is None:
-        return None
-    pct = (voltage - BATTERY_EMPTY_V) / (BATTERY_FULL_V - BATTERY_EMPTY_V) * 100
-    return int(round(max(0, min(100, pct))))
-
-
 def get_status_payload() -> Dict[str, Any]:
     with telemetry_lock:
         voltage = latest_power["voltage_v"]
@@ -374,9 +359,9 @@ def get_status_payload() -> Dict[str, Any]:
         "cpu_percent": read_cpu_percent(),
         "memory_percent": read_memory_percent(),
         "cpu_temperature_c": read_cpu_temperature_c(),
-        "battery_percent": voltage_to_battery_percent(voltage),
+        "battery_percent": home_api.voltage_to_battery_percent(voltage),
         "battery_voltage_v": voltage,
-        "robot_current_a": abs(current) if current is not None else None,
+        "robot_current_a": current,
         "power_updated_at": power_updated_at,
         "uptime_s": read_system_uptime_s(),
     }
@@ -386,38 +371,15 @@ def publish_string(topic: str, command: str) -> bool:
     return send_ros_command(command)
 
 
-def publish_cmd_vel(linear_mps: float, angular_radps: float) -> bool:
-    left_mmps = (linear_mps - angular_radps * WHEEL_BASE_M / 2.0) * 1000.0
-    right_mmps = (linear_mps + angular_radps * WHEEL_BASE_M / 2.0) * 1000.0
-    return publish_wheel_speeds(left_mmps, right_mmps)
-
-
-def publish_wheel_speeds(left_mmps: float, right_mmps: float) -> bool:
-    return send_ros_command(f"SET_WHEELS_SPEED {left_mmps:.6f} {right_mmps:.6f}")
+valid_browser = home_api.install(
+    app, send_ros_command, battery_voltage=recent_voltage,
+    poweroff=lambda: request_system_poweroff()["ok"],
+)
 
 
 def route_mcu_command(command: str) -> bool:
-    parts = command.strip().split()
-    if not parts:
-        return False
-
-    name = parts[0]
-    try:
-        if name == "SET_WHEELS_SPEED" and len(parts) >= 3:
-            float(parts[1])
-            float(parts[2])
-            return send_ros_command(command)
-        if name == "SET_LED":
-            return publish_string("/SET_LED", command)
-        if name == "SET_COEFF":
-            return publish_string("/SET_COEFF", command)
-        if name == "SHUTDOWN":
-            return publish_string("/SHUTDOWN", "SHUTDOWN")
-    except ValueError as exc:
-        print(f"[ros] invalid command '{command}': {exc}")
-        return False
-
-    print(f"[ros] unsupported web command: {command}")
+    if re.fullmatch(r"SET_COEFF(?: [0-9]+(?:\.[0-9]+)?){4}", command):
+        return send_ros_command(command)
     return False
 
 
@@ -602,7 +564,7 @@ async def shutdown_event() -> None:
 # --------------------------------------------------------------------------- #
 @app.get("/", response_class=HTMLResponse)
 async def index() -> str:
-    return (Path(__file__).parent / "index.html").read_text(encoding="utf-8")
+    return (Path(__file__).parent / "home.html").read_text(encoding="utf-8")
 
 
 @app.get("/camera")
@@ -641,6 +603,7 @@ def api_status() -> Dict[str, Any]:
 
 @app.post("/api/shutdown")
 def api_shutdown() -> Dict[str, Any]:
+    home_api.rpc("stop")
     mcu_command_sent = publish_string("/SHUTDOWN", "SHUTDOWN")
     poweroff_result = request_system_poweroff()
     return {
@@ -652,6 +615,7 @@ def api_shutdown() -> Dict[str, Any]:
 
 @app.post("/api/reboot")
 def api_reboot() -> Dict[str, Any]:
+    home_api.rpc("stop")
     reboot_result = request_system_reboot()
     return {
         "ok": reboot_result["ok"],
@@ -672,6 +636,18 @@ def api_reboot_check() -> Dict[str, Any]:
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
+    if not valid_browser(websocket):
+        # Legacy pages retry twice after a failed handshake. Complete the
+        # handshake without sending telemetry, then close once with backoff.
+        await websocket.accept()
+        try:
+            await asyncio.wait_for(websocket.receive_text(), timeout=240)
+        except WebSocketDisconnect:
+            return
+        except asyncio.TimeoutError:
+            pass
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     ws_clients.append(websocket)
     try:
@@ -690,7 +666,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
 # --------------------------------------------------------------------------- #
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Robot Controller Web Server")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--http-port", type=int, default=8000)
     parser.add_argument(
         "--go2rtc-port", type=int, default=1984, help="go2rtc HTTP port (default 1984)"

@@ -8,7 +8,7 @@ services:
         USER_UID: ${USER_UID:-1000}
         USER_GID: ${USER_GID:-1000}
 
-    image: tx2-ros2-humble:robot
+    image: tx2-ros2-humble:home-v1
 
     container_name: ros2_humble_tx2
 
@@ -17,16 +17,23 @@ services:
 
 
     network_mode: host
-    ipc: host
+    ipc: private
+    # The /dev bind also exposes host /dev/shm. Keep Fast DDS files across SSH logout.
+    tmpfs:
+      - /dev/shm:rw,nosuid,nodev,size=64m,mode=1777
 
     privileged: true
 
     volumes:
       - /dev:/dev
       - ../ros2_ws:/ros2_ws
+      - ${TB_DATA:-/home/agrodroid/.local/share/turtlebot}:/data
 
     environment:
       ROS_DOMAIN_ID: "10"
+      ROS_LOCALHOST_ONLY: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
       RMW_IMPLEMENTATION: rmw_fastrtps_cpp
 
     restart: unless-stopped

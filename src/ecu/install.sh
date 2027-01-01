@@ -134,6 +134,10 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
 fi
 
 log "Starting turtlebot ECU install"
+if ! python3 -c "import serial" 2>/dev/null; then
+  apt-get update
+  apt_install python3-serial
+fi
 
 ecu_user="$(awk -F= '/^User=/{print $2; exit}' ./services/tb_ecu_web.service | tr -d '\r[:space:]')"
 if [ -z "$ecu_user" ]; then
@@ -194,6 +198,23 @@ if ! command -v nginx >/dev/null 2>&1; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
 fi
 
+if ! command -v mpv >/dev/null || ! command -v ffmpeg >/dev/null; then
+  apt-get update
+  apt_install mpv ffmpeg
+fi
+
+if [ -f ./vision_assets/floor-v1.onnx ]; then
+  # Prefer the vendor build on Jetson. Camera inference is optional.
+  if ! python3 -c 'import cv2, numpy' 2>/dev/null; then
+    if ! (apt-get update && apt_install python3-numpy python3-opencv); then
+      log "Camera preview dependencies unavailable. Continuing without inference."
+    fi
+  fi
+  if ! python3 -c 'import cv2; cv2.dnn.readNetFromONNX("vision_assets/floor-v1.onnx")' 2>/dev/null; then
+    log "Camera preview needs OpenCV DNN with ONNX support. Navigation is independent."
+  fi
+fi
+
 log "Configuring nginx reverse proxy"
 cp -f "$nginx_config_src" /etc/nginx/sites-available/turtlebot
 ln -sf /etc/nginx/sites-available/turtlebot /etc/nginx/sites-enabled/turtlebot
@@ -204,6 +225,7 @@ systemctl restart nginx
 log "nginx is serving turtlebot on port 80"
 
 ensure_docker
+install -d -o "$ecu_user" -m 0700 /home/"$ecu_user"/.local/share/turtlebot
 
 install_ldlidar_udev_rules
 

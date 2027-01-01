@@ -14,7 +14,12 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
+        (os.path.join('share', package_name, 'config'), glob('config/*')),
     ],
+    entry_points={'console_scripts': [
+        'home = robot_bringup.home:main',
+        'local_odometry = robot_bringup.odometry:main',
+    ]},
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='agrodroid',

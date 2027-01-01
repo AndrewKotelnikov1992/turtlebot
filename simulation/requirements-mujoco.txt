@@ -1,0 +1,6 @@
+# Optional CPU simulator and offline map reader. Never installed on the robot host.
+mujoco>=3.3.7,<4
+numpy
+scipy
+Pillow
+PyYAML

@@ -1,5 +1,9 @@
 #include <Arduino.h>
 #include "main.h"
+#include "motion.h"
+#include "charge_led.h"
+#include "ota_uart.h"
+#include <Preferences.h>
 #include <FastLED.h>
 #include <Wire.h>
 
@@ -72,10 +76,15 @@ float targetLeftWheelSpeed = 0, targetRightWheelSpeed = 0;
 
 float xPos = 0.0, yPos = 0.0, theta = 0.0;
 
-const float WHEEL_DIAMETER = 68.0; // Укажите ваш диаметр колёс
-const float WHEEL_BASE = 212.94; // Укажите ваще расстояние между колёсами
 const float ENCODER_RESOLUTION = 330.0;
-const float TICKS_TO_MM = (PI * WHEEL_DIAMETER) / ENCODER_RESOLUTION;
+struct Geometry {
+  float left, right, base;
+  bool valid() const {
+    return 60 <= left && left <= 76 && 60 <= right && right <= 76 && 185 <= base && base <= 240;
+  }
+};
+Geometry wheels{68.0f,68.0f,212.94f};
+Preferences prefs;
 const float ALPHA = 0.2; // Коэффициент фильтрации скорости
 
 // Глобальные коэффициенты PID – их можно обновлять через UART
@@ -133,12 +142,65 @@ uint8_t ina226Address = INA226_I2C_ADDRESS;
 float ina226BusVoltage = 0.0f;
 float ina226Current = 0.0f;
 bool motorDriverEnabled = true;
+MotorLease lease;
+SerialLine uartLine;
+UartUpdate ota;
+
+static_assert(ChargeLed::pixel < NUM_LEDS, "Charge LED outside strip");
+ChargeLed chargeLed;
+int chargeLevel = -1;
+
+static void updateStrip(uint32_t now) {
+  static uint32_t frame = 0;
+  bool allowed = motorDriverEnabled && !lease.active && !ota.locked() && ina226Available;
+  if (!ledsNeedUpdate && !chargeLed.enabled && chargeLevel < 0) return;
+  if (allowed && chargeLed.enabled && !ledsNeedUpdate && now - frame < 16) return;
+  frame = now;
+  int level = chargeLed.sample(now, allowed);
+  if (currentLedBrightness) level = -1;  // Full-strip illumination takes priority.
+  if (!ledsNeedUpdate && level == chargeLevel) return;
+  chargeLevel = level;
+  if (level >= 0) {
+    FastLED.setBrightness(255);
+    FastLED.setCorrection(UncorrectedColor);
+    fill_solid(leds, NUM_LEDS, CRGB::Black);
+    leds[ChargeLed::pixel] = CRGB(level, level, level);
+  } else {
+    FastLED.setCorrection(TypicalLEDStrip);
+    FastLED.setBrightness(currentLedBrightness);
+    fill_solid(leds, NUM_LEDS, currentLedColor);
+  }
+  FastLED.show();
+  ledsNeedUpdate = false;
+}
+
+static void haltWheels() {
+  lease.active = false;
+  goingStraight = false;
+  targetLeftWheelSpeed = targetRightWheelSpeed = 0;
+  setMotorsPWM(0, 0, 0, 0);
+  resetPID();
+}
 
 
 /**
  * SETUP
  */
 void setup() {
+  // Настройка выводов для управления моторами как выходы (OUTPUT).
+  pinMode(LEFT_MOTOR_A,OUTPUT);
+  pinMode(LEFT_MOTOR_B,OUTPUT);
+  pinMode(RIGHT_MOTOR_A,OUTPUT);
+  pinMode(RIGHT_MOTOR_B,OUTPUT);
+  pinMode(LED_BUILTIN_PIN, OUTPUT);
+  setMotorsPWM(0,0,0,0);
+  if (prefs.begin("turtlebot", false)) {
+    Geometry stored{};
+    if (prefs.getBytesLength("wheels")==sizeof(stored) &&
+        prefs.getBytes("wheels",&stored,sizeof(stored))==sizeof(stored) && stored.valid()) wheels=stored;
+  }
+  ota.begin();
+  Serial2.setRxBufferSize(2048);
   Serial2.begin(JETSON_UART_BAUD, SERIAL_8N1, JETSON_UART_RX, JETSON_UART_TX);
   delay(1000);
   Serial2.println("System started");
@@ -166,13 +228,6 @@ void setup() {
    */
   attachInterrupt(digitalPinToInterrupt(LEFT_ENCODER_A), left_interrupt, RISING);
   attachInterrupt(digitalPinToInterrupt(RIGHT_ENCODER_A), right_interrupt, RISING);
-  
-  // Настройка выводов для управления моторами как выходы (OUTPUT).
-  pinMode(LEFT_MOTOR_A,OUTPUT);
-  pinMode(LEFT_MOTOR_B,OUTPUT);
-  pinMode(RIGHT_MOTOR_A,OUTPUT);
-  pinMode(RIGHT_MOTOR_B,OUTPUT);
-  pinMode(LED_BUILTIN_PIN, OUTPUT);
   
   // Настройка выводов энкодеров как входы (INPUT).
   pinMode(LEFT_ENCODER_A, INPUT);
@@ -206,17 +261,27 @@ void loop() {
     led_state = !led_state;
     digitalWrite(LED_BUILTIN_PIN, led_state ? HIGH : LOW);
   }
-  if (ledsNeedUpdate) {
-    FastLED.setBrightness(currentLedBrightness);
-    fill_solid(leds, NUM_LEDS, currentLedColor);
-    FastLED.show();
-    ledsNeedUpdate = false;
+  if (lease.expired(millis())) {
+    haltWheels();
+    Serial2.println("STOP: command timeout");
   }
-
-  if (Serial2.available()) {
-    String command = Serial2.readStringUntil('\n');
-    processCommand(command);
+  ota.tick();
+  for (int i = 0; i < 128 && Serial2.available(); ++i) {
+    char c = Serial2.read();
+    if (ota.busy()) {
+      ota.push(c);
+    } else if (uartLine.push(c, millis())) {
+      if (!strncmp(uartLine.data,"OTA ",4)) {
+        bool idle = !lease.active && motorDriverEnabled;
+        if (!strncmp(uartLine.data,"OTA BEGIN ",10) && idle) haltWheels();
+        ota.command(uartLine.data,idle);
+      } else if (!ota.locked()) {
+        processCommand(String(uartLine.data));
+      }
+    }
   }
+  updateStrip(millis());
+  if (ota.busy()) return;
   static uint32_t PIDTimer = 0;
   if (millis() - PIDTimer > 50) {
     computeSpeed();
@@ -229,6 +294,10 @@ void loop() {
   static uint32_t printTimer = 0;
   if (millis() - printTimer > 100){
     Serial2.printf("POS X=%.2f Y=%.2f Th=%.2f ", xPos, yPos, theta);
+    Serial2.printf("FW=2 WD=400 EN=%d ", int(motorDriverEnabled && !ota.locked()));
+    Serial2.printf("OTA=1 SLOT=%s ",ota.slot());
+    Serial2.printf("GEO=%.3f,%.3f,%.3f ", wheels.left, wheels.right, wheels.base);
+    Serial2.printf("PULSE=%d ", chargeLevel);
     Serial2.printf("ENC L=%ld R=%ld ", left_encoder_value, right_encoder_value);
     Serial2.printf("SPD L=%.2f mm/s R=%.2f mm/s ", vlSpeedFiltered, vrSpeedFiltered);
     if (ina226Available) {
@@ -251,39 +320,46 @@ void loop() {
 
 void processCommand(String command) {
   command.trim();
+  float v[4];
   if (command.startsWith("SET_PWM")) {
-    int leftA_PWM = 0, leftB_PWM = 0, rightA_PWM =0, rightB_PWM = 0;
-    if (parseSetPWM(command, &leftA_PWM, &leftB_PWM, &rightA_PWM, &rightB_PWM)) {
-      setMotorsPWM(leftA_PWM, leftB_PWM, rightA_PWM, rightB_PWM);
-      Serial2.print("OK: Set PWM");
-    }
-    return;
+    if (!numbers(command.c_str()+7, v, 4)) return;
+    for (float x : v) if (x < 0 || x > 255 || x != int(x)) return;
+    haltWheels();
+    lease.refresh(millis());
+    setMotorsPWM(v[0],v[1],v[2],v[3]);
+    Serial2.println("OK: Set PWM");
   } else if (command.startsWith("SET_POSE")) {
-    float x, y, th;
-    if (parseSetPose(command, &x, &y, &th)) {
-      xPos = x;
-      yPos = y;
-      theta = th;
-      Serial2.println("OK: Pose set");
-    }
+    if (!numbers(command.c_str()+8,v,3)) return;
+    xPos = v[0];
+    yPos = v[1];
+    theta = v[2];
+    Serial2.println("OK: Pose set");
   } else if (command.startsWith("SET_WHEELS_SPEED")) {
-    int leftSpeed = 0, rightSpeed = 0;
-    if (parseSetSpeed(command, &leftSpeed, &rightSpeed)) {
-      targetLeftWheelSpeed = leftSpeed;
-      targetRightWheelSpeed = rightSpeed;
-      Serial2.println("OK: Wheel speed set");
+    if (!numbers(command.c_str()+16, v, 2) || fabs(v[0]) > 500 || fabs(v[1]) > 500) {
+      haltWheels();
+      return;
+    }
+    goingStraight = false;
+    targetLeftWheelSpeed = v[0];
+    targetRightWheelSpeed = v[1];
+    if (!v[0] && !v[1]) haltWheels();
+    else lease.refresh(millis());
+    Serial2.println("OK: Wheel speed set");
+  } else if (command.startsWith("SET_GEOMETRY")) {
+    if (lease.active || !numbers(command.c_str()+12, v, 3)) return;
+    Geometry proposed{v[0],v[1],v[2]};
+    if (!proposed.valid()) return;
+    if (prefs.putBytes("wheels",&proposed,sizeof(proposed))==sizeof(proposed)) {
+      wheels=proposed;
+      Serial2.println("OK: Geometry saved");
     }
   } else if (command.startsWith("SET_COEFF")) {
-    float newKp, newKi, newKd, newKff;
-    if (parseSetCoeff(command, &newKp, &newKi, &newKd, &newKff)) {
-      pidKp = newKp;
-      pidKi = newKi;
-      pidKd = newKd;
-      pidKff = newKff;
-      Serial2.println("OK: Coefficients updated");
-    } else {
-      Serial2.println("ERROR: Invalid coefficients");
-    }
+    if (!numbers(command.c_str()+9, v, 4)) return;
+    for (float x : v) if (x < 0 || x > 20) return;
+    pidKp = v[0]; pidKi = v[1]; pidKd = v[2]; pidKff = v[3];
+    Serial2.println("OK: Coefficients updated");
+  } else if (command == "CHARGE_LED 1" || command == "CHARGE_LED 0") {
+    chargeLed.set(command == "CHARGE_LED 1", millis());
   } else if (command.startsWith("SET_LED")) {
     int brightness = 0;
     String colorName;
@@ -301,13 +377,14 @@ void processCommand(String command) {
       Serial2.println("ERROR: Invalid SET_LED format");
     }
   } else if (command.startsWith("SET_ROBOT_VELOCITY")) {
-    float linVel = 0.0, angVel = 0.0;
-    if (parseSetRobotVelocity(command, &linVel, &angVel)) {
-      setRobotVelocity(linVel, angVel);
-      Serial2.println("OK: Robot velocity set");
-    } else {
+    if (!numbers(command.c_str()+18, v, 2) || fabs(v[0])+fabs(v[1])*wheels.base/2 > 500.1f) {
+      haltWheels();
       Serial2.println("ERROR: Invalid robot velocity command");
+      return;
     }
+    lease.refresh(millis());
+    setRobotVelocity(v[0], v[1]);
+    Serial2.println("OK: Robot velocity set");
   } else if (command == "SHUTDOWN") {
     shutdownSystem();
     Serial2.println("OK: Shutdown");
@@ -320,40 +397,8 @@ void processCommand(String command) {
   }
 }
 
-bool parseSetPose(const String& command, float* x, float* y, float* th) {
-  int index1 = command.indexOf(' ');
-  if (index1 == -1) return false;
-  int index2 = command.indexOf(' ', index1 + 1);
-  if (index2 == -1) return false;
-  int index3 = command.indexOf(' ', index2 + 1);
-  if (index3 == -1) return false;
-  
-  *x = command.substring(index1 + 1, index2).toFloat();
-  *y = command.substring(index2 + 1, index3).toFloat();
-  *th = command.substring(index3 + 1).toFloat();
-  return true;
-}
-
-bool parseSetPWM(const String& command, int* leftA_PWM, int* leftB_PWM, int* rightA_PWM, int* rightB_PWM) {
-  int index1 = command.indexOf(' ');
-  if (index1 == -1) return false;
-  int index2 = command.indexOf(' ', index1 + 1);
-  if (index2 == -1) return false;
-  int index3 = command.indexOf(' ', index2 + 1);
-  if (index3 == -1) return false;
-  int index4 = command.indexOf(' ', index3 + 1);
-  if (index4 == -1) return false;
-
-  *leftA_PWM = command.substring(index1 + 1, index2).toInt();
-  *leftB_PWM = command.substring(index2 + 1, index3).toInt();
-  *rightA_PWM = command.substring(index3 + 1, index4).toInt();
-  *rightB_PWM = command.substring(index4 + 1).toInt();
-  return true;
-}
-
-
 void setMotorsPWM(int leftA, int leftB, int rightA, int rightB) {
-  if (!motorDriverEnabled) {
+  if (!motorDriverEnabled || ota.locked()) {
     analogWrite(LEFT_MOTOR_A, 0);
     analogWrite(LEFT_MOTOR_B, 0);
     analogWrite(RIGHT_MOTOR_A, 0);
@@ -376,6 +421,7 @@ void shutdownSystem() {
   targetLeftWheelSpeed = 0;
   targetRightWheelSpeed = 0;
   motorDriverEnabled = false;
+  chargeLed.set(false, millis());
   setMotorsPWM(0, 0, 0, 0);
 
   currentLedBrightness = 0;
@@ -416,11 +462,11 @@ void updateOdometry() {
   last_left_encoder = left_encoder_value;
   last_right_encoder = right_encoder_value;
 
-  float distLeft = deltaLeft * TICKS_TO_MM;
-  float distRight = deltaRight * TICKS_TO_MM;
+  float distLeft = deltaLeft * PI * wheels.left / ENCODER_RESOLUTION;
+  float distRight = deltaRight * PI * wheels.right / ENCODER_RESOLUTION;
 
   float deltaS = (distLeft + distRight) / 2.0;
-  float deltaTheta = (distRight - distLeft) / WHEEL_BASE;
+  float deltaTheta = (distRight - distLeft) / wheels.base;
 
   xPos += deltaS * cos(theta + deltaTheta / 2.0);
   yPos += deltaS * sin(theta + deltaTheta / 2.0);
@@ -445,7 +491,7 @@ void computeSpeed() {
   if (dtL > 0 && left_encoder_value != last_speed_left_encoder) {
     long deltaLeft = left_encoder_value - last_speed_left_encoder;
     float wlSpeed = ((float)deltaLeft / ENCODER_RESOLUTION) * 360.0f / dtL;
-    float vlSpeed = (wlSpeed / 360.0f) * (PI * WHEEL_DIAMETER);
+    float vlSpeed = (wlSpeed / 360.0f) * (PI * wheels.left);
     vlSpeedFiltered = ALPHA * vlSpeed + (1.0f - ALPHA) * vlSpeedFiltered;
     last_speed_left_encoder = left_encoder_value;
     lastTimeL = now;
@@ -453,12 +499,13 @@ void computeSpeed() {
     //Serial.printf("Left: ΔEnc=%ld, dt=%.6f, Speed=%.2f mm/s\n", deltaLeft, dtL, vlSpeedFiltered);
   } else if (dtL > 0.005 && left_encoder_value == last_speed_left_encoder){
     vlSpeedFiltered = 0;
+    lastTimeL = now;
   }
 
   if (dtR > 0 && right_encoder_value != last_speed_right_encoder) {
     long deltaRight = right_encoder_value - last_speed_right_encoder;
     float wrSpeed = ((float)deltaRight / ENCODER_RESOLUTION) * 360.0f / dtR;
-    float vrSpeed = (wrSpeed / 360.0f) * (PI * WHEEL_DIAMETER);
+    float vrSpeed = (wrSpeed / 360.0f) * (PI * wheels.right);
     vrSpeedFiltered = ALPHA * vrSpeed + (1.0f - ALPHA) * vrSpeedFiltered;
     last_speed_right_encoder = right_encoder_value;
     lastTimeR = now;
@@ -466,6 +513,7 @@ void computeSpeed() {
     //Serial.printf("Right: ΔEnc=%ld, dt=%.6f, Speed=%.2f mm/s\n", deltaRight, dtR, vrSpeedFiltered);
   } else if (dtR > 0.005 && right_encoder_value == last_speed_right_encoder){
     vrSpeedFiltered = 0;
+    lastTimeR = now;
   }
 }
 
@@ -480,7 +528,7 @@ void resetPID() {
 }
 
 void computeWheelsPID(){
-  if (!motorDriverEnabled) {
+  if (!motorDriverEnabled || ota.locked()) {
     setMotorsPWM(0, 0, 0, 0);
     return;
   }
@@ -506,7 +554,9 @@ void computeWheelsPID(){
     lastTargetRight = targetRightWheelSpeed;
   }
   if (targetLeftWheelSpeed == 0 && targetRightWheelSpeed == 0) {
+    setMotorsPWM(0, 0, 0, 0);
     resetPID();
+    return;
   }
 
   // Вычисляем интервал dt (в секундах)
@@ -548,7 +598,7 @@ void computeWheelsPID(){
     long rightTicks = right_encoder_value - rightBase;
     long diff = leftTicks - rightTicks;  // если diff > 0, левое колесо продвинулось дальше
     float KencStraight = 3.0f;  // Подберите опытным путём
-    float corr = KencStraight * (float)diff;
+    float corr = constrain(KencStraight * (float)diff, -40.f, 40.f);
     // Применяем корректировку: по 50% для каждого колеса
     outputLeft  -= corr * 0.5f;
     outputRight += corr * 0.5f;
@@ -713,35 +763,6 @@ void printIna226Debug() {
                  dieId);
 }
 
-// Функция для парсинга команды установки коэффициентов: "SET_COEFF Kp Ki Kd Kff"
-bool parseSetCoeff(const String& command, float* Kp, float* Ki, float* Kd, float* Kff) {
-  int index1 = command.indexOf(' ');
-  if(index1 == -1) return false;
-  int index2 = command.indexOf(' ', index1 + 1);
-  if(index2 == -1) return false;
-  int index3 = command.indexOf(' ', index2 + 1);
-  if(index3 == -1) return false;
-  int index4 = command.indexOf(' ', index3 + 1);
-  if(index4 == -1) return false;
-
-  *Kp = command.substring(index1 + 1, index2).toFloat();
-  *Ki = command.substring(index2 + 1, index3).toFloat();
-  *Kd = command.substring(index3 + 1, index4).toFloat();
-  *Kff = command.substring(index4 + 1).toFloat();
-  return true;
-}
-
-bool parseSetSpeed(const String& command, int* speedLeft, int* speedRight) {
-  int index1 = command.indexOf(' ');
-  if (index1 == -1) return false;
-  int index2 = command.indexOf(' ', index1 + 1);
-  if (index2 == -1) return false;
-
-  *speedLeft = command.substring(index1 + 1, index2).toInt();
-  *speedRight = command.substring(index2 + 1).toInt();
-  return true;
-}
-
 bool parseSetLed(const String& command, int* brightness, String* colorName) {
   int index1 = command.indexOf(' ');
   if (index1 == -1) return false;
@@ -784,17 +805,6 @@ bool parseColorName(const String& name, CRGB* color) {
   return true;
 }
 
-bool parseSetRobotVelocity(const String& command, float* linearVelocity, float* angularVelocity) {
-  int index1 = command.indexOf(' ');
-  if (index1 == -1) return false;
-  int index2 = command.indexOf(' ', index1 + 1);
-  if (index2 == -1) return false;
-  *linearVelocity = command.substring(index1 + 1, index2).toFloat();
-  *angularVelocity = command.substring(index2 + 1).toFloat();
-  return true;
-}
-
-
 /****************************************************************************
  * Функция для установки скорости робота (линейной и угловой)
  * linearVelocity в мм/с, angularVelocity в рад/с
@@ -802,25 +812,22 @@ bool parseSetRobotVelocity(const String& command, float* linearVelocity, float* 
 void setRobotVelocity(float linearVelocity, float angularVelocity) {
   // Если оба параметра (линейная и угловая скорости) близки к нулю – остановка робота
   if (fabs(linearVelocity) < 10 && fabs(angularVelocity) < 0.1) {
-    targetLeftWheelSpeed = 0;
-    targetRightWheelSpeed = 0;
-    vlSpeedFiltered = 0;
-    vrSpeedFiltered = 0;
-    resetPID();
-    goingStraight = false;
+    haltWheels();
     return;
   }
   
   // Если угловая скорость почти нулевая, считаем, что едем прямо
   if (fabs(angularVelocity) < 0.0001f) {
+    if (!goingStraight) {
+      leftBase = left_encoder_value;    // фиксируем текущее значение для левого энкодера
+      rightBase = right_encoder_value;
+    }
     goingStraight = true;
-    leftBase = left_encoder_value;    // фиксируем текущее значение для левого энкодера
-    rightBase = right_encoder_value;  // фиксируем текущее значение для правого энкодера
   } else {
     goingStraight = false;
   }
   
   // Вычисляем целевые скорости для левого и правого колёс по обратной кинематике
-  targetLeftWheelSpeed = linearVelocity - (angularVelocity * WHEEL_BASE / 2.0);
-  targetRightWheelSpeed = linearVelocity + (angularVelocity * WHEEL_BASE / 2.0);
+  targetLeftWheelSpeed = linearVelocity - (angularVelocity * wheels.base / 2.0);
+  targetRightWheelSpeed = linearVelocity + (angularVelocity * wheels.base / 2.0);
 }

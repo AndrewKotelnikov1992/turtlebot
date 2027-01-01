@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Robot Controller</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 /* ── Base ───────────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -375,7 +373,7 @@ header {
 
 <!-- ═══════════════════════════════ HEADER ════════════════════════════════ -->
 <header>
-  <div class="logo">turtle<span>bot</span></div>
+  <a class="logo" href="/">← На карту</a>
   <div class="ws-badge">
     <div class="dot" id="wsDot"></div>
     <span id="wsLabel">offline</span>
@@ -386,7 +384,6 @@ header {
 <div class="tabbar">
   <button class="tab-btn active" onclick="switchTab('pid',this)">PID &amp; Управление</button>
   <button class="tab-btn"        onclick="switchTab('cam',this)">Камера</button>
-  <button class="tab-btn"        onclick="switchTab('led',this)">LED лента</button>
   <button class="tab-btn"        onclick="switchTab('status',this)">Состояние</button>
 </div>
 
@@ -424,37 +421,11 @@ header {
       </div>
     </div>
 
-    <!-- Wheel speed control -->
-    <div class="card">
-      <div class="card-title">Управление колёсами</div>
-
-      <div class="spd-grid">
-        <div class="spd-box">
-          <div class="label">Левое</div>
-          <div class="num" id="spdL">0</div>
-          <div class="unit">мм/с</div>
-        </div>
-        <div class="spd-box">
-          <div class="label">Правое</div>
-          <div class="num" id="spdR">0</div>
-          <div class="unit">мм/с</div>
-        </div>
-      </div>
-
-      <div class="keys-hint">
-        <div class="keys-row">
-          <div class="key-cap" id="kUp">↑</div>
-        </div>
-        <div class="keys-row">
-          <div class="key-cap" id="kLeft">←</div>
-          <div class="key-cap" id="kDown">↓</div>
-          <div class="key-cap" id="kRight">→</div>
-        </div>
-        <div class="keys-desc">Стрелки: ±50 мм/с · работают на этой вкладке</div>
-      </div>
-
-      <button class="stop-btn" id="stopBtn" onclick="stopWheels()">⏹ СТОП</button>
-    </div>
+    <div class="card"><div class="card-title">Скорость колёс, мм/с</div>
+    <div class="spd-grid"><div class="spd-box">Левое<div class="num" id="spdL">—</div></div>
+    <div class="spd-box">Правое<div class="num" id="spdR">—</div></div></div>
+    <a href="/" style="color:#9aa8ff">Карта и ручное управление ↗</a>
+    <button class="stop-btn" onclick="fetch('/api/home',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'stop'})})">Стоп</button></div>
   </div>
 
   <!-- Chart -->
@@ -479,28 +450,6 @@ header {
 </div>
 
 <!-- ═══════════════════════════ TAB 3 – LED ══════════════════════════════ -->
-<div id="panel-led" class="panel">
-  <div class="card" style="max-width:480px">
-    <div class="card-title">LED лента</div>
-
-    <!-- live preview bar -->
-    <div class="led-preview" id="ledBar"></div>
-
-    <!-- brightness -->
-    <div class="sl-row">
-      <span class="sl-lbl" style="width:64px;font-size:12px">Яркость</span>
-      <input type="range" id="bright" min="0" max="255" step="1" value="200"
-             oninput="onLedChange()">
-      <span class="sl-val" id="bright-v">200</span>
-    </div>
-
-    <!-- color palette -->
-    <div class="color-grid" id="colorGrid"></div>
-
-  </div>
-</div>
-
-<!-- ═════════════════════════ TAB 4 – Status ═════════════════════════════ -->
 <div id="panel-status" class="panel">
   <div class="card">
     <div class="card-title">Статусы</div>
@@ -546,7 +495,6 @@ header {
 </div>
 
 <!-- Chart.js -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 /* ═══════════════════════════ WebSocket ══════════════════════════════════ */
 let ws = null, reconnTimer = null;
@@ -560,7 +508,7 @@ function connectWS() {
     document.getElementById('wsLabel').textContent = 'online';
     clearTimeout(reconnTimer);
   };
-  ws.onclose = ws.onerror = () => {
+  ws.onclose = () => {
     document.getElementById('wsDot').classList.remove('ok');
     document.getElementById('wsLabel').textContent = 'offline';
     ws = null;
@@ -606,164 +554,25 @@ function onPidInput() {
 }
 
 /* ═══════════════════════════ Wheel speed ════════════════════════════════ */
-let spdL = 0, spdR = 0;
-const STEP = 50, MAX = 500;
-const held = new Set();
-
-const KEY_MAP = {
-  ArrowUp:    () => setSpeed(spdL + STEP, spdR + STEP),
-  ArrowDown:  () => setSpeed(spdL - STEP, spdR - STEP),
-  ArrowLeft:  () => setSpeed(spdL - STEP, spdR + STEP),
-  ArrowRight: () => setSpeed(spdL + STEP, spdR - STEP),
-};
-const KEY_IDS = {
-  ArrowUp:'kUp', ArrowDown:'kDown', ArrowLeft:'kLeft', ArrowRight:'kRight'
-};
-const ID_TO_KEY = {
-  kUp: 'ArrowUp', kDown: 'ArrowDown', kLeft: 'ArrowLeft', kRight: 'ArrowRight'
-};
-
-function clamp(v) { return Math.max(-MAX, Math.min(MAX, v)); }
-
-function setSpeed(l, r) {
-  spdL = clamp(l); spdR = clamp(r);
-  document.getElementById('spdL').textContent = spdL;
-  document.getElementById('spdR').textContent = spdR;
-  send(`SET_WHEELS_SPEED ${spdL} ${spdR}`);
-}
-function stopWheels() { setSpeed(0, 0); }
-
-document.addEventListener('keydown', e => {
-  if (activeTab !== 'pid') return;
-  if (e.code === 'Space') {
-    e.preventDefault();
-    const stopBtn = document.getElementById('stopBtn');
-    if (stopBtn) stopBtn.click();
-    return;
+const historyData=[];
+function handleLine(line){
+  const m=/SPD L=([-0-9.]+) mm\/s R=([-0-9.]+)/.exec(line);
+  if(!m)return;
+  document.getElementById('spdL').textContent=m[1];
+  document.getElementById('spdR').textContent=m[2];
+  const canvas=document.getElementById('chart'),ctx=canvas.getContext('2d');
+  const now=Date.now();
+  historyData.push([now,+m[1],+m[2]]);
+  while(historyData.length && historyData[0][0]<now-20000)historyData.shift();
+  canvas.width=canvas.parentElement.clientWidth;
+  canvas.height=200;
+  ctx.fillStyle='#353b55';ctx.fillRect(0,100,canvas.width,1);
+  for(const i of [1,2]){
+    ctx.strokeStyle=i===1?'#8192ff':'#fe9b6a';ctx.beginPath();
+    for(const pt of historyData)ctx.lineTo(canvas.width*(1+(pt[0]-now)/20000),100-pt[i]/3);
+    ctx.stroke();
   }
-  if (!KEY_MAP[e.key]) return;
-  e.preventDefault();
-  if (held.has(e.key)) return; // ignore key-repeat
-  held.add(e.key);
-  KEY_MAP[e.key]();
-  const id = KEY_IDS[e.key];
-  if (id) document.getElementById(id).classList.add('lit');
-});
-
-document.addEventListener('keyup', e => {
-  held.delete(e.key);
-  const id = KEY_IDS[e.key];
-  if (id) document.getElementById(id).classList.remove('lit');
-});
-
-function bindTouchArrowControls() {
-  Object.entries(ID_TO_KEY).forEach(([id, key]) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-
-    const press = e => {
-      if (activeTab !== 'pid') return;
-      e.preventDefault();
-      const fn = KEY_MAP[key];
-      if (!fn) return;
-      fn();
-      el.classList.add('lit');
-    };
-    const release = () => el.classList.remove('lit');
-
-    el.addEventListener('pointerdown', press);
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('pointerleave', release);
-  });
 }
-
-/* ═══════════════════════════ Chart ══════════════════════════════════════ */
-const WINDOW_S = 20;
-const t0 = Date.now();
-
-const chart = new Chart(document.getElementById('chart'), {
-  type: 'line',
-  data: {
-    datasets: [
-      { label: 'Лев. факт',  borderColor: '#5b6ef5', borderWidth: 2,   pointRadius: 0, data: [] },
-      { label: 'Лев. цель',  borderColor: '#5b6ef5', borderWidth: 1.5, pointRadius: 0, borderDash: [5,4], data: [] },
-      { label: 'Прав. факт', borderColor: '#f5825b', borderWidth: 2,   pointRadius: 0, data: [] },
-      { label: 'Прав. цель', borderColor: '#f5825b', borderWidth: 1.5, pointRadius: 0, borderDash: [5,4], data: [] },
-    ]
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false,
-    interaction: { mode: 'index', intersect: false },
-    scales: {
-      x: {
-        type: 'linear',
-        title: { display: true, text: 'Время (с)', color: '#5a6080', font: { family: 'JetBrains Mono' } },
-        ticks: { color: '#5a6080', font: { family: 'JetBrains Mono', size: 10 } },
-        grid:  { color: '#181b27' }
-      },
-      y: {
-        title: { display: true, text: 'мм/с', color: '#5a6080', font: { family: 'JetBrains Mono' } },
-        ticks: { color: '#5a6080', font: { family: 'JetBrains Mono', size: 10 } },
-        grid:  { color: '#181b27' }
-      }
-    },
-    plugins: {
-      legend: {
-        labels: {
-          color: '#9098b8',
-          font: { family: 'Syne', size: 11 },
-          boxWidth: 18,
-          padding: 14
-        }
-      }
-    }
-  }
-});
-
-// rolling buffers (max ~2000 pts)
-const pts = { t:[], ml:[], tl:[], mr:[], tr:[] };
-
-function pushChart(ml, tl, mr, tr) {
-  const t = (Date.now() - t0) / 1000;
-  pts.t.push(t); pts.ml.push(ml); pts.tl.push(tl);
-  pts.mr.push(mr); pts.tr.push(tr);
-
-  // trim old
-  while (pts.t.length > 0 && t - pts.t[0] > WINDOW_S + 5) {
-    pts.t.shift(); pts.ml.shift(); pts.tl.shift();
-    pts.mr.shift(); pts.tr.shift();
-  }
-
-  const build = arr => pts.t.map((x,i) => ({ x, y: arr[i] }));
-  chart.data.datasets[0].data = build(pts.ml);
-  chart.data.datasets[1].data = build(pts.tl);
-  chart.data.datasets[2].data = build(pts.mr);
-  chart.data.datasets[3].data = build(pts.tr);
-
-  const now = t;
-  chart.options.scales.x.min = now < WINDOW_S ? 0 : now - WINDOW_S;
-  chart.options.scales.x.max = now < WINDOW_S ? WINDOW_S : now;
-  chart.update('none');
-}
-
-/* ═══════════════════════════ Serial parsing ═════════════════════════════ */
-const SPD_RE  = /SPD L=([\d.\-]+) mm\/s R=([\d.\-]+) mm\/s(?:.*Target L=([\d.\-]+) mm\/s R=([\d.\-]+) mm\/s)?/;
-
-function handleLine(line) {
-  const m = SPD_RE.exec(line);
-  if (!m) return;
-
-  const measuredL = +m[1];
-  const measuredR = +m[2];
-  const targetL = m[3] !== undefined ? +m[3] : spdL;
-  const targetR = m[4] !== undefined ? +m[4] : spdR;
-  pushChart(measuredL, targetL, measuredR, targetR);
-}
-
-/* ═══════════════════════════ Status ════════════════════════════════════ */
 function fmt(value, digits = 1) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
   return Number(value).toFixed(digits);
@@ -848,57 +657,6 @@ async function rebootRobot() {
 
 
 /* ═══════════════════════════ LED ════════════════════════════════════════ */
-const COLORS = [
-  { name:'black',   label:'Off',     hex:'#111111', dark:false },
-  { name:'white',   label:'White',   hex:'#ffffff', dark:true  },
-  { name:'red',     label:'Red',     hex:'#ef4444', dark:false },
-  { name:'green',   label:'Green',   hex:'#22c55e', dark:false },
-  { name:'blue',    label:'Blue',    hex:'#3b82f6', dark:false },
-  { name:'yellow',  label:'Yellow',  hex:'#fbbf24', dark:true  },
-  { name:'cyan',    label:'Cyan',    hex:'#06b6d4', dark:false },
-  { name:'magenta', label:'Magenta', hex:'#ec4899', dark:false },
-  { name:'orange',  label:'Orange',  hex:'#f97316', dark:false },
-  { name:'purple',  label:'Purple',  hex:'#a855f7', dark:false },
-];
-
-let selColor = 'red';
-
-function renderColors() {
-  const grid = document.getElementById('colorGrid');
-  grid.innerHTML = '';
-  COLORS.forEach(c => {
-    const d = document.createElement('div');
-    d.className = 'col-btn' + (c.dark ? ' dark' : '') + (c.name === selColor ? ' sel' : '');
-    d.style.background = c.hex;
-    d.textContent = c.label;
-    d.onclick = () => { selColor = c.name; renderColors(); onLedChange(); };
-    grid.appendChild(d);
-  });
-}
-
-function onLedChange() {
-  const br = +document.getElementById('bright').value;
-  document.getElementById('bright-v').textContent = br;
-  send(`SET_LED ${br} ${selColor}`);
-  const c = COLORS.find(x => x.name === selColor);
-  if (!c || c.name === 'black') {
-    document.getElementById('ledBar').style.cssText =
-      'background:#000; box-shadow:none';
-    return;
-  }
-  const f  = br / 255;
-  const r  = Math.round(parseInt(c.hex.slice(1,3),16) * f);
-  const g  = Math.round(parseInt(c.hex.slice(3,5),16) * f);
-  const b  = Math.round(parseInt(c.hex.slice(5,7),16) * f);
-  document.getElementById('ledBar').style.cssText =
-    `background:rgb(${r},${g},${b});` +
-    `box-shadow:0 0 ${Math.round(br/4)}px rgb(${r},${g},${b})`;
-}
-
-/* ═══════════════════════════ Init ══════════════════════════════════════ */
-renderColors();
-onLedChange();
-bindTouchArrowControls();
 connectWS();
 setInterval(() => {
   if (activeTab === 'status') refreshStatus();

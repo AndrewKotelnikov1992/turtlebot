@@ -21,21 +21,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
 
       - name: Stage release files
         run: |
           set -euo pipefail
 
           mkdir -p release/bin release/music release/services release/config release/ros2_ws/src release/docker
+          cp -a simulation release/
           cp -a src/ecu/bin/. release/bin/
           cp -a src/ecu/music/. release/music/
           cp -a src/ecu/services/. release/services/
           cp -a src/ecu/config/. release/config/
+          cp -a src/ecu/vision_assets release/
+          cp src/ecu/vision.py release/
           cp -a src/ecu/web_control_center.py release/web_control_center.py
           cp -a src/ecu/index.html release/index.html
+          cp src/ecu/home.html src/ecu/pid_telemetry.py src/ecu/home_api.py src/ecu/usage_history.py src/ecu/map_library.py src/ecu/dock_marker.py src/ecu/mcu_update.py release/
           cp -a src/ecu/install.sh release/install.sh
           cp -a src/ecu/docker/. release/docker/
           cp -a src/ecu/ros2_ws/src/ release/ros2_ws/src/
+          cp src/ecu/ros2_ws/requirements.txt release/ros2_ws/
+          find release/ros2_ws/src -name .git -type f -delete
 
       - name: Set artifact name
         run: |

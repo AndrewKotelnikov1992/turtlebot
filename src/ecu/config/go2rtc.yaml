@@ -1,3 +1,11 @@
 streams:
   webcam:
     - exec:ffmpeg -f v4l2 -input_format mjpeg -video_size 640x480 -framerate 1 -i /dev/video0 -c:v copy -f mjpeg -
+
+# All browser access goes through the authenticated same-origin proxy.
+api:
+  listen: "127.0.0.1:1984"
+rtsp:
+  listen: ""
+webrtc:
+  listen: ""

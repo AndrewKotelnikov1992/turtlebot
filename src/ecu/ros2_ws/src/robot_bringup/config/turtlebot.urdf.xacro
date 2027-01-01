@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<robot name="turtlebot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- SolidWorks TX2 assembly. Datum: projection of the drive axle, X towards camera. -->
+  <xacro:macro name="fixed" params="parent child xyz rpy:='0 0 0'">
+    <joint name="${child}_joint" type="fixed">
+      <parent link="${parent}"/><child link="${child}"/><origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+  </xacro:macro>
+  <link name="base_footprint"/>
+  <link name="base_link">
+    <visual><origin xyz="-0.086 0 0.010"/><geometry><box size="0.250 0.250 0.071"/></geometry>
+      <material name="body"><color rgba="0.88 0.9 0.93 1"/></material></visual>
+    <collision><origin xyz="-0.086 0 0.010"/><geometry><box size="0.250 0.250 0.071"/></geometry></collision>
+  </link>
+  <xacro:fixed parent="base_footprint" child="base_link" xyz="0 0 0.034"/>
+  <xacro:macro name="side" params="name sign">
+    <link name="${name}_wheel">
+      <visual><origin rpy="1.570796 0 0"/><geometry><cylinder radius="0.034" length="0.027"/></geometry>
+        <material name="rubber"><color rgba="0.12 0.15 0.2 1"/></material></visual>
+    </link>
+    <xacro:fixed parent="base_link" child="${name}_wheel" xyz="0 ${sign*0.10647} 0"/>
+    <link name="${name}_ball_support"><visual><geometry><sphere radius="0.006"/></geometry></visual></link>
+    <xacro:fixed parent="base_footprint" child="${name}_ball_support" xyz="-0.18725 ${sign*0.10125} 0.006"/>
+  </xacro:macro>
+  <xacro:side name="left" sign="1"/>
+  <xacro:side name="right" sign="-1"/>
+  <link name="ldlidar_base">
+    <visual><origin xyz="0 0 0.015"/><geometry><cylinder radius="0.020" length="0.030"/></geometry></visual>
+  </link>
+  <xacro:fixed parent="base_footprint" child="ldlidar_base" xyz="-0.03310 0 0.05544"/>
+  <link name="ldlidar_link"/>
+  <xacro:fixed parent="ldlidar_base" child="ldlidar_link" xyz="0 0 0.02745"/>
+  <link name="camera_link"/>
+  <xacro:fixed parent="base_footprint" child="camera_link" xyz="0.039 0 0.04363"/>
+  <link name="camera_optical_frame"/>
+  <xacro:fixed parent="camera_link" child="camera_optical_frame" xyz="0 0 0" rpy="-1.570796 0 -1.570796"/>
+  <link name="charging_contact_link"/>
+  <xacro:fixed parent="base_footprint" child="charging_contact_link" xyz="-0.1895 0 0.001"/>
+</robot>

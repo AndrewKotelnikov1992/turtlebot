@@ -1,177 +1,205 @@
-#!/usr/bin/env python3
+"""One owner of UART. Only stamped, expiring velocity commands can drive the wheels."""
+
+import fcntl
+import math
+import os
+import re
+import time
+from pathlib import Path
 
 import rclpy
-from rclpy.node import Node
-
-from geometry_msgs.msg import Pose2D, Twist
+import serial
+from geometry_msgs.msg import Pose2D, TwistStamped
 from nav_msgs.msg import Odometry
-from geometry_msgs.msg import TransformStamped
+from rclpy.node import Node
 from std_msgs.msg import String
 
-import tf2_ros
-import serial
-import re
-from transforms3d.euler import euler2quat
+TELEMETRY = re.compile(
+    r"^POS X=(-?[\d.]+) Y=(-?[\d.]+) Th=(-?[\d.]+) .*?SPD L=(-?[\d.]+) mm/s R=(-?[\d.]+) mm/s"
+)
+STOP = "SET_ROBOT_VELOCITY 0 0"
+# ESP32 v2 loses feedforward tuning on reboot. Reapply once while stationary.
+DRIVE_GAINS = "SET_COEFF 1.1 1.3 0.01 0.65"
 
 
 class RobotDriverNode(Node):
     def __init__(self):
-        super().__init__("robot_driver_node")
-
-        # 1. Подписка на /cmd_vel для приёма скоростей
-        self.cmd_vel_sub = self.create_subscription(
-            Twist, "/cmd_vel", self.cmd_vel_callback, 10
+        super().__init__("robot_driver")
+        port = self.declare_parameter("port", "/dev/ttyTHS2").value
+        # Exclusive flock held by the Jetson updater pauses just this device.
+        # The host and the container share the same /data inode.
+        self.update_lock = (Path(os.getenv("TB_DATA", "/data")) / "mcu.lock").open("a")
+        self.ser = serial.Serial(
+            None, baudrate=115200, timeout=0, write_timeout=0.05, exclusive=True
         )
-        self.set_pose_sub = self.create_subscription(
-            Pose2D, "/set_pose", self.set_pose_callback, 10
-        )
-        self.set_led_sub = self.create_subscription(
-            String, "/SET_LED", self.set_led_callback, 10
-        )
-        self.shutdown_sub = self.create_subscription(
-            String, "/SHUTDOWN", self.shutdown_callback, 10
-        )
-        self.set_coeff_sub = self.create_subscription(
-            String, "/SET_COEFF", self.set_coeff_callback, 10
-        )
+        self.ser.port = port
+        self.retry_at = 0.0
+        self.buffer = b""
+        self.enabled_at = self.deadline = 0.0
+        self.gains_pending = True
+        self.base_mm = 212.94
+        self.port_ready()
+        self.create_subscription(TwistStamped, "/drive/validated", self.drive, 1)
+        self.create_subscription(Pose2D, "/set_pose", self.pose, 1)
+        self.create_subscription(String, "/SET_LED", self.led, 1)
+        self.create_subscription(String, "/SET_COEFF", self.coeff, 1)
+        self.create_subscription(String, "/SET_GEOMETRY", self.geometry, 1)
+        self.create_subscription(String, "/SHUTDOWN", self.shutdown, 1)
+        self.odom = self.create_publisher(Odometry, "/wheel/odom", 5)
+        self.raw = self.create_publisher(String, "/ESP32_RAW", 10)
+        self.create_timer(0.01, self.tick)
 
-        # 2. Паблишер одометрии
-        self.odom_pub = self.create_publisher(Odometry, "/odom", 10)
-        self.raw_esp32_pub = self.create_publisher(String, "/ESP32_RAW", 50)
+    def port_ready(self):
+        try:
+            fcntl.flock(self.update_lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if self.ser.is_open:
+                self.deadline = self.enabled_at = 0.0
+                self.buffer = b""
+                self.send(STOP)
+                self.ser.close()
+                self.get_logger().info("UART released for ESP32 update")
+            return False
+        try:
+            if not self.ser.is_open and time.monotonic() >= self.retry_at:
+                try:
+                    self.ser.open()
+                    self.gains_pending = True
+                    self.send(STOP)
+                    self.get_logger().info("UART connected")
+                except serial.SerialException as exc:
+                    self.ser.close()
+                    self.retry_at = time.monotonic() + 1
+                    self.get_logger().warning(str(exc))
+            return self.ser.is_open
+        finally:
+            fcntl.flock(self.update_lock, fcntl.LOCK_UN)
 
-        # 3. TF Broadcaster
-        self.tf_broadcaster = tf2_ros.TransformBroadcaster(self)
+    def send(self, line):
+        if self.ser.is_open:
+            self.ser.write((line + "\n").encode("ascii"))
 
-        # 4. Открываем Serial-порт
-        serial_port_path = "/dev/ttyTHS2"
-        self.ser = serial.Serial(serial_port_path, baudrate=115200, timeout=0.1)
-        self.get_logger().info(f"Opened serial port: {serial_port_path}")
+    def led(self, msg):
+        if msg.data in ("CHARGE_LED 0", "CHARGE_LED 1", "SET_LED 40 red") or re.fullmatch(
+            r"SET_LED (?:0|255) (?:white|off|black)", msg.data
+        ):
+            self.send(msg.data)
 
-        # 5. Регулярка для парсинга строк вида: "POS X=120.00 Y=150.00 Th=0.45"
-        self.pos_pattern = re.compile(r"POS X=([\-\d\.]+) Y=([\-\d\.]+) Th=([\-\d\.]+)")
-
-        # 6. Периодический таймер для чтения данных из Serial
-        self.timer_period = 0.05  # 20 Гц
-        self.read_serial_timer = self.create_timer(
-            self.timer_period, self.read_serial_timer_callback
-        )
-
-    def write_serial_command(self, command: str):
-        command = command.strip()
-        if not command:
+    def geometry(self, msg):
+        if self.deadline or time.monotonic() - self.enabled_at > 0.35:
             return
-        try:
-            self.ser.write((command + "\n").encode("utf-8"))
-            self.get_logger().info(f"Sent command: {command}")
-        except serial.SerialException as e:
-            self.get_logger().error(f"Failed to write to serial: {e}")
+        if re.fullmatch(r"SET_GEOMETRY(?: [0-9]{2,3}(?:[.][0-9]{1,3})?){3}", msg.data):
+            left, right, track = map(float, msg.data.split()[1:])
+            if 60 <= left <= 76 and 60 <= right <= 76 and 185 <= track <= 240:
+                self.send(msg.data)
 
-    def set_pose_callback(self, msg: Pose2D):
-        x = msg.x * 1000
-        y = msg.y * 1000
-        command = f"SET_POSE {x:.2f} {y:.2f} {msg.theta:.2f}\n"
-        self.write_serial_command(command)
+    def coeff(self, msg):
+        parts = msg.data.split()
+        if (
+            len(parts) == 5
+            and parts[0] == "SET_COEFF"
+            and all(
+                re.fullmatch(r"\d+(?:\.\d+)?", p) and float(p) <= 20 for p in parts[1:]
+            )
+        ):
+            self.send(" ".join(parts))
+            self.gains_pending = False
 
-    def cmd_vel_callback(self, msg: Twist):
-        """
-        Колбэк, вызывается при приходе сообщения в /cmd_vel
-        Отправляем команду скорости на ESP32 по Serial.
-        """
-        linear_velocity = msg.linear.x * 1000.0  # м/с -> мм/с
-        angular_velocity = msg.angular.z  # рад/с
+    def pose(self, msg):
+        if not self.deadline and all(
+            math.isfinite(x) for x in (msg.x, msg.y, msg.theta)
+        ):
+            self.send(f"SET_POSE {msg.x * 1000:.2f} {msg.y * 1000:.2f} {msg.theta:.3f}")
 
-        command = f"SET_ROBOT_VELOCITY {linear_velocity:.2f} {angular_velocity:.2f}\n"
-        self.write_serial_command(command)
+    def shutdown(self, msg):
+        if msg.data == "SHUTDOWN":
+            self.deadline = self.enabled_at = 0.0
+            self.send("SHUTDOWN")
 
-    def set_led_callback(self, msg: String):
-        self.write_serial_command(msg.data)
+    def drive(self, msg):
+        now = time.monotonic()
+        v, w = msg.twist.linear.x, msg.twist.angular.z
+        age = (
+            self.get_clock().now().nanoseconds * 1e-9
+            - msg.header.stamp.sec
+            - msg.header.stamp.nanosec * 1e-9
+        )
+        if not (
+            -0.02 <= age < 0.18
+            and now - self.enabled_at < 0.35
+            and abs(w) <= 1.6
+            and abs(v) * 1000 + abs(w) * self.base_mm / 2 <= 500.001
+            and (v or w)
+        ):
+            self.deadline = 0.0
+            self.send(STOP)
+            return
+        self.deadline = now + 0.2
+        self.send(f"SET_ROBOT_VELOCITY {1000 * v:.3f} {w:.4f}")
 
-    def shutdown_callback(self, msg: String):
-        self.write_serial_command(msg.data or "SHUTDOWN")
+    def tick(self):
+        if not self.port_ready():
+            return
+        if self.deadline and time.monotonic() >= self.deadline:
+            self.deadline = 0.0
+            self.send(STOP)
+        data = self.ser.read(4096)
+        if not data:
+            return
+        *lines, self.buffer = (self.buffer + data).split(b"\n")
+        if len(self.buffer) > 512:
+            self.buffer = b""
+        for line in lines:
+            try:
+                self.telemetry(line.decode("ascii").strip())
+            except (UnicodeError, ValueError):
+                continue
 
-    def set_coeff_callback(self, msg: String):
-        self.write_serial_command(msg.data)
-
-    def read_serial_timer_callback(self):
-        """
-        Периодически читаем строки из Serial.
-        Если строка похожа на POS X=... Y=... Th=..., парсим и публикуем одометрию + TF.
-        """
-        # Считываем всё, что накопилось в буфере (т.к. timeout=0.1)
-        try:
-            # Можем читать построчно, т.к. ESP32 шлёт строки.
-            line = self.ser.readline().decode("ascii", errors="ignore").strip()
-
-            if not line:
-                return  # нет данных в данный момент
-
-            self.raw_esp32_pub.publish(String(data=line))
-
-            # Проверим, похоже ли это на строку одометрии
-            match = self.pos_pattern.search(line)
-            if match:
-                x_mm = float(match.group(1))  # мм
-                y_mm = float(match.group(2))  # мм
-                th = float(match.group(3))  # рад
-
-                # Переводим мм -> м
-                x = x_mm / 1000.0
-                y = y_mm / 1000.0
-
-                # Формируем Odometry
-                odom_msg = Odometry()
-                odom_msg.header.stamp = self.get_clock().now().to_msg()
-                odom_msg.header.frame_id = "odom"
-                odom_msg.child_frame_id = "base_link"
-
-                odom_msg.pose.pose.position.x = x
-                odom_msg.pose.pose.position.y = y
-                odom_msg.pose.pose.position.z = 0.0
-
-                # Преобразуем угол в кватернион
-                q = euler2quat(
-                    0.0, 0.0, th
-                )  # returns (w, x, y, z) - такая у transforms3d специфика
-                odom_msg.pose.pose.orientation.w = q[0]
-                odom_msg.pose.pose.orientation.x = q[1]
-                odom_msg.pose.pose.orientation.y = q[2]
-                odom_msg.pose.pose.orientation.z = q[3]
-
-                # Публикуем в топик /odom
-                self.odom_pub.publish(odom_msg)
-
-                # Одновременно шлём TF odom -> base_link
-                t = TransformStamped()
-                t.header.stamp = odom_msg.header.stamp
-                t.header.frame_id = "odom"
-                t.child_frame_id = "base_link"
-                t.transform.translation.x = x
-                t.transform.translation.y = y
-                t.transform.translation.z = 0.0
-                t.transform.rotation.w = q[0]
-                t.transform.rotation.x = q[1]
-                t.transform.rotation.y = q[2]
-                t.transform.rotation.z = q[3]
-
-                self.tf_broadcaster.sendTransform(t)
-
-                # Для наглядности выведем в лог
-                self.get_logger().info(f"ODOM: X={x:.3f} Y={y:.3f} Th={th:.3f}")
-            else:
-                # Можно выводить предупреждение, но чтобы не заспамить лог, сделаем debug
-                self.get_logger().debug(f"Unknown line: {line}")
-
-        except serial.SerialException as e:
-            self.get_logger().error(f"Failed to read from serial: {e}")
+    def telemetry(self, line):
+        self.raw.publish(String(data=line))
+        match = TELEMETRY.search(line)
+        if not match:
+            return
+        x, y, yaw, left, right = map(float, match.groups())
+        if not all(map(math.isfinite, (x, y, yaw, left, right))):
+            return
+        self.enabled_at = time.monotonic() if " FW=2 WD=400 EN=1 " in line else 0.0
+        if (
+            self.enabled_at
+            and self.gains_pending
+            and not self.deadline
+            and left == right == 0
+        ):
+            self.send(DRIVE_GAINS)
+            self.gains_pending = False
+        geometry = re.search(r" GEO=([0-9.]+),([0-9.]+),([0-9.]+) ", line)
+        if geometry and 185 <= float(geometry[3]) <= 240:
+            self.base_mm = float(geometry[3])
+        msg = Odometry()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "wheel_odom"
+        msg.child_frame_id = "base_footprint"
+        p = msg.pose.pose
+        p.position.x, p.position.y = x / 1000, y / 1000
+        p.orientation.w, p.orientation.z = math.cos(yaw / 2), math.sin(yaw / 2)
+        msg.twist.twist.linear.x = (left + right) / 2000.0
+        msg.twist.twist.angular.z = (right - left) / self.base_mm
+        for cov in (msg.pose.covariance, msg.twist.covariance):
+            for i, var in enumerate((0.0025, 0.0025, 1e6, 1e6, 1e6, 0.01)):
+                cov[i * 7] = var
+        self.odom.publish(msg)
 
 
 def main(args=None):
     rclpy.init(args=args)
     node = RobotDriverNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-
-
-if __name__ == "__main__":
-    main()
+    try:
+        rclpy.spin(node)
+    finally:
+        try:
+            node.send(STOP)
+        finally:
+            node.ser.close()
+            node.update_lock.close()
+            node.destroy_node()
+            rclpy.try_shutdown()

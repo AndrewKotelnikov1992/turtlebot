@@ -1,0 +1,27 @@
+{
+  "classes": [
+    "floor",
+    "obstacle",
+    "carpet",
+    "unknown"
+  ],
+  "threshold": 0.6,
+  "train": 9216,
+  "validation": 768,
+  "seed": 95817,
+  "batch": 64,
+  "epochs": 20,
+  "fine_tuned": true,
+  "parameters": 72452,
+  "device": "NVIDIA RTX A6000",
+  "epoch": 20,
+  "model": "floor-v1",
+  "synthetic_only": true,
+  "shape": [
+    1,
+    3,
+    240,
+    320
+  ],
+  "sha256": "88c60b03009bbe7b25c7166fc828326a22c3a7e2f74dbba8f6f5bda15017bf09"
+}

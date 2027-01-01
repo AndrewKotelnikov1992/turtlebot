@@ -1,0 +1,5184 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#11181e" />
+    <title>Turtlebot · Дом</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #10171d;
+        --panel: #19232c;
+        --edge: #33414c;
+        --soft: #a5b6c3;
+        --green: #80e7c4;
+        --ink: #eef5fa;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+      }
+      main,
+      header {
+        max-width: 1280px;
+        margin: auto;
+        padding: 16px 24px;
+      }
+      header,
+      footer,
+      nav,
+      .row,
+      .spread {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      footer,
+      .spread {
+        justify-content: space-between;
+      }
+      header {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        min-height: 78px;
+      }
+      header > .mono {
+        grid-column: 3;
+        justify-self: end;
+      }
+      #quickActions {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(8, 44px);
+        gap: 9px;
+        align-items: center;
+        justify-self: center;
+      }
+      #quickActions svg {
+        flex: none;
+        width: 21px;
+        height: 21px;
+        pointer-events: none;
+      }
+      .quick-slot,
+      #quickEdit {
+        display: grid;
+        place-items: center;
+        padding: 0;
+        width: 44px;
+        height: 44px;
+        position: relative;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      .quick-slot.empty {
+        border: 1px dashed #516573;
+        background: #172129;
+        color: var(--soft);
+        font: 400 24px/1 system-ui;
+      }
+      .quick-slot.empty:hover,
+      #quickActions .quick-slot[aria-expanded="true"],
+      #quickActions.editing .quick-slot {
+        color: var(--green);
+        background: #1c3536;
+        border: 1px solid #61baa1;
+      }
+      .quick-slot[aria-pressed="true"] {
+        color: #382908;
+        background: #ffda84;
+        border-color: #ffe6aa;
+      }
+      .quick-slot[data-action="find"] {
+        color: var(--green);
+      }
+      .quick-slot[data-action="shutdown"],
+      #quickMenu [data-action="shutdown"],
+      #quickMenu [data-action="stop"] {
+        color: #ffaaaa;
+      }
+      #quickActions [data-action="stop"] svg {
+        fill: currentColor;
+      }
+      #quickActions button:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: 2px;
+      }
+      #quickEdit {
+        position: absolute;
+        top: calc(50% - 22px);
+        left: calc(100% + 4px);
+        color: var(--soft);
+        background: transparent;
+        border-color: transparent;
+      }
+      #quickEdit svg {
+        width: 17px;
+        height: 17px;
+      }
+      #quickEdit:hover,
+      #quickEdit[aria-pressed="true"] {
+        background: #212e38;
+        color: var(--green);
+      }
+      #quickMenu {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(246px, calc(100vw - 24px));
+        max-height: calc(100dvh - 130px);
+        overflow-y: auto;
+        padding: 6px;
+        border-radius: 17px;
+        background: var(--panel);
+        border: 1px solid #405361;
+        box-shadow: 0 12px 32px #0007;
+        z-index: 4;
+      }
+      #quickMenu button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        border: 0;
+        background: transparent;
+        text-align: left;
+        font-size: 14px;
+        font-weight: 500;
+        border-radius: 10px;
+      }
+      #quickMenu button:hover,
+      #quickMenu button:focus-visible {
+        background: #2b3c48;
+        outline-offset: -2px;
+      }
+      #quickMenu button[aria-checked="true"]::after {
+        content: "✓";
+        margin-left: auto;
+        color: var(--green);
+      }
+      #quickMenu [data-action="clear"] {
+        color: var(--soft);
+        margin-top: 5px;
+      }
+      #quickMenu .line {
+        margin: 4px 10px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 21px;
+        letter-spacing: -0.7px;
+      }
+      h2 {
+        font-size: 17px;
+      }
+      small,
+      .hint {
+        color: var(--soft);
+        font-size: 13px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        display: inline-block;
+        background: currentColor;
+        border-radius: 100%;
+      }
+      button,
+      a,
+      input,
+      select {
+        border-radius: 13px;
+        color: inherit;
+        font: inherit;
+        border: 1px solid var(--edge);
+        background: #212e38;
+        min-height: 44px;
+        padding: 10px 14px;
+        text-decoration: none;
+      }
+      button,
+      a {
+        cursor: pointer;
+        touch-action: manipulation;
+        font-weight: 550;
+        transition: background 0.12s;
+      }
+      button:hover,
+      a:hover {
+        background: #324350;
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button:disabled {
+        opacity: 0.43;
+        cursor: default;
+      }
+      .primary,
+      .primary:hover {
+        color: #102a24;
+        background: var(--green);
+        border-color: transparent;
+      }
+      .green {
+        color: var(--green);
+      }
+      .red {
+        color: #ff9797;
+      }
+      .amber {
+        color: #ffca84;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 355px;
+        gap: 18px;
+        padding-top: 0;
+      }
+      #scene,
+      aside,
+      #login {
+        background: var(--panel);
+        border-radius: 24px;
+        border: 1px solid #2b3943;
+        overflow: hidden;
+      }
+      #scene {
+        position: relative;
+        height: min(75vh, 810px);
+        min-height: 490px;
+        background: #131e26;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: crosshair;
+      }
+      #go {
+        position: absolute;
+        width: 66px;
+        height: 44px;
+        padding: 0;
+        border-radius: 22px;
+        border: 2px solid #e3daff;
+        background: #b7a0ff;
+        box-shadow: 0 3px 12px #080c1699;
+        color: #20193a;
+        font-size: 17px;
+        font-weight: 750;
+      }
+      #go:hover {
+        background: #cabbff;
+      }
+      #go:disabled {
+        opacity: 1;
+        background: #3b3650;
+        border-color: #74698c;
+        color: #d3c9ed;
+      }
+      #libraryList,
+      .mapCard,
+      #mapForm {
+        display: grid;
+        gap: 12px;
+      }
+      #libraryList {
+        max-height: min(460px, 52vh);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 2px;
+      }
+      .mapCard {
+        grid-template-columns: minmax(72px, 34%) minmax(0, 1fr);
+        align-items: center;
+        padding: 10px;
+        border: 1px solid var(--edge);
+        border-radius: 15px;
+        background: #151f27;
+        gap: 8px 12px;
+      }
+      .mapCard.active {
+        border-color: #508779;
+      }
+      .mapCard img {
+        width: 100%;
+        height: 90px;
+        object-fit: contain;
+        background: #131e26;
+        border-radius: 9px;
+      }
+      .mapCard strong,
+      #activeMap,
+      #saved {
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      .mapCard .row {
+        grid-column: 1 / -1;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .mapCard button {
+        padding: 6px 9px;
+        font-size: 14px;
+      }
+      .mapCard .loadMap {
+        flex: 1 1 auto;
+      }
+      .mapCard .rename,
+      .mapCard .deleteMap {
+        flex: 0 0 44px;
+        width: 44px;
+        display: grid;
+        place-items: center;
+      }
+      #mapsToggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #mapsToggle::after {
+        content: "⌄";
+        font-size: 20px;
+        line-height: 1;
+      }
+      #mapsToggle[aria-expanded="true"]::after {
+        transform: rotate(180deg);
+      }
+      #shutdownDialog,
+      #mapDialog {
+        width: min(390px, calc(100vw - 28px));
+        padding: 22px;
+        border: 1px solid var(--edge);
+        border-radius: 20px;
+        color: var(--ink);
+        background: var(--panel);
+      }
+      #shutdownDialog::backdrop,
+      #mapDialog::backdrop {
+        background: #060b10ba;
+      }
+      #mapForm input {
+        width: 100%;
+        min-width: 0;
+        font-size: 16px;
+      }
+      #mapForm .row button {
+        flex: 1;
+      }
+      #resetMap {
+        color: #ffb1b5;
+        border-color: #7d4650;
+        background: transparent;
+      }
+      #resetMap:hover {
+        background: #422a33;
+      }
+      #places:empty,
+      #saved:empty {
+        display: none;
+      }
+      #resetMap.navProgress:disabled,
+      button.navProgress:disabled {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        opacity: 1;
+        color: #eefbf8;
+        background: #20333e;
+        border-color: #537f79;
+        cursor: progress;
+      }
+      .navProgress::before {
+        position: absolute;
+        content: "";
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(
+          110deg,
+          #286258 30%,
+          #37786b 48%,
+          #286258 65%
+        );
+        background-size: 250% 100%;
+        transform-origin: left;
+        transform: scaleX(var(--done, 0));
+        transition: transform 650ms ease;
+        animation: working 2.2s linear infinite;
+      }
+      @keyframes working {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: 0 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .navProgress::before {
+          animation: none;
+          transition: none;
+        }
+      }
+      #pad[aria-disabled="true"] {
+        opacity: 0.45;
+        cursor: default;
+      }
+      #battery {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-width: 44px;
+        margin-inline: -6px;
+        padding: 0 6px;
+        background: transparent;
+        border: 0;
+      }
+      #battery:is(:hover, :focus-visible) {
+        background: #212e38;
+        color: var(--green);
+      }
+      #charging svg {
+        display: block;
+      }
+      #charging,
+      #station {
+        color: #ffce63;
+      }
+      #station {
+        position: absolute;
+        pointer-events: none;
+        filter: drop-shadow(0 1px 3px #0009);
+      }
+      #mapDeletes {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #mapDeletes button {
+        position: absolute;
+        width: 40px;
+        min-height: 40px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        display: grid;
+        place-items: center;
+        pointer-events: auto;
+        clip-path: circle(50%);
+        touch-action: manipulation;
+      }
+      #mapDeletes button::before {
+        content: "×";
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 1.5px solid #ff9399;
+        background: #482931;
+        color: #ffb1b5;
+        box-shadow: 0 2px 6px #0005;
+        font: 600 19px/1 system-ui;
+      }
+      #mapDeletes button:is(:hover, :focus-visible)::before {
+        background: #bb3948;
+        color: white;
+        border-color: white;
+      }
+      .pill,
+      #maptools button {
+        background: #1b2832ed;
+        box-shadow: 0 2px 6px #0001;
+        border: 1px solid var(--edge);
+      }
+      .pill {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        border-radius: 20px;
+        padding: 7px 13px;
+        font-size: 13px;
+      }
+      #caption,
+      #legend,
+      #maptools {
+        position: absolute;
+        left: 16px;
+        pointer-events: none;
+      }
+      #caption {
+        top: 16px;
+      }
+      #legend {
+        bottom: 16px;
+      }
+      #maptools {
+        top: 14px;
+        left: auto;
+        right: 14px;
+        display: grid;
+        gap: 7px;
+      }
+      #maptools button {
+        pointer-events: auto;
+        font-size: 18px;
+        min-width: 42px;
+      }
+      aside {
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      nav {
+        background: #10181e;
+        padding: 4px;
+        gap: 2px;
+        border-radius: 15px;
+      }
+      nav button {
+        background: transparent;
+        flex: 1;
+        padding: 8px 4px;
+        font-size: 13px;
+        color: var(--soft);
+        border: 0;
+        min-height: 38px;
+      }
+      nav .selected {
+        background: #30414e;
+        color: var(--ink);
+      }
+      section,
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      .row > * {
+        flex: 1;
+        min-width: 0;
+      }
+      .wrap {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .line {
+        height: 1px;
+        background: var(--edge);
+        margin: 4px 0;
+      }
+      #stop {
+        width: 100%;
+        font-size: 18px;
+        letter-spacing: 0.6px;
+      }
+      #stop,
+      .quick-slot[data-action="stop"] {
+        background: #522d36;
+        border: 1px solid #ad545d;
+        color: #ffcecf;
+      }
+      #stop:hover,
+      .quick-slot[data-action="stop"]:hover {
+        background: #733440;
+      }
+      #bottom {
+        margin-top: auto;
+        display: grid;
+        gap: 12px;
+      }
+      .drive-controls {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #lamp {
+        position: absolute;
+        right: 0;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        padding: 0;
+        display: grid;
+        place-items: center;
+      }
+      #lamp[aria-pressed="true"] {
+        color: #382908;
+        background: #ffda84;
+        border-color: #ffe6aa;
+        box-shadow: 0 0 16px #ffda8433;
+      }
+      .drive-hint {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .arrow-keys {
+        display: grid;
+        grid-template-columns: repeat(3, 22px);
+        gap: 3px;
+        user-select: none;
+      }
+      .arrow-keys kbd {
+        display: grid;
+        place-items: center;
+        height: 21px;
+        border: 1px solid #49606c;
+        border-bottom-width: 2px;
+        border-radius: 5px;
+        background: #243440;
+        color: var(--ink);
+        font: 15px/1 system-ui;
+      }
+      #ArrowUp {
+        grid-column: 2;
+      }
+      #ArrowLeft {
+        grid-column: 1;
+      }
+      .arrow-keys kbd.held {
+        background: var(--green);
+        color: var(--bg);
+      }
+      #pad {
+        width: min(185px, 100% - 104px);
+        aspect-ratio: 1;
+        position: relative;
+        margin: 8px auto;
+        border: 1px solid #49606c;
+        background: radial-gradient(
+          circle,
+          #30444e 0 30%,
+          #243440 31% 55%,
+          #111b22 56%
+        );
+        border-radius: 50%;
+        touch-action: none;
+        user-select: none;
+        display: grid;
+        place-items: center;
+      }
+      #knob {
+        display: grid;
+        place-items: center;
+        font: 600 15px system-ui;
+        pointer-events: none;
+        height: 68px;
+        width: 68px;
+        border: 3px solid #93f4d5;
+        border-radius: 100%;
+        background: #437463;
+        box-shadow: 0 6px 14px #0005;
+      }
+      #cam {
+        width: 100%;
+        background: black;
+        border-radius: 12px;
+        min-height: 100px;
+      }
+      details {
+        border: 1px solid var(--edge);
+        border-radius: 15px;
+        background: var(--panel);
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        padding: 12px 14px;
+      }
+      details > .stack {
+        margin: 0 14px 14px;
+      }
+      #pidPanel {
+        margin-top: 6px;
+      }
+      #pidPanel summary small {
+        margin-left: 6px;
+        font-weight: 400;
+      }
+      #pidPanel label {
+        display: grid;
+        grid-template-columns: 32px 1fr 42px;
+        align-items: center;
+        gap: 8px;
+      }
+      #pidPanel input {
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        accent-color: var(--green);
+      }
+      #pidPanel output {
+        text-align: right;
+        color: var(--green);
+      }
+      #pidGraph {
+        height: 280px;
+        background: #10181e;
+        border-radius: 12px;
+        cursor: default;
+        touch-action: auto;
+      }
+      #pidLayout {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+        gap: 18px;
+      }
+      #pidLayout > div {
+        min-width: 0;
+      }
+      .settings-list {
+        border: 1px solid var(--edge);
+        border-radius: 15px;
+        overflow: hidden;
+        background: #1e2b35;
+      }
+      .settings-list button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        min-height: 53px;
+        padding: 13px 15px;
+        text-align: left;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+      }
+      .settings-list button + button {
+        border-top: 1px solid var(--edge);
+      }
+      .settings-list button:focus-visible {
+        outline: 2px solid var(--green);
+        outline-offset: -3px;
+      }
+      .settings-list button:enabled:hover {
+        background: #273844;
+      }
+      .settings-list small {
+        display: block;
+        margin-top: 3px;
+        font-weight: 400;
+      }
+      .track {
+        flex: 0 0 42px;
+        height: 24px;
+        padding: 3px;
+        border-radius: 20px;
+        background: #506372;
+        transition: background 0.16s;
+      }
+      .track::before {
+        content: "";
+        display: block;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: white;
+        box-shadow: 0 1px 3px #0005;
+        transition: transform 0.16s;
+      }
+      [aria-checked="true"] .track {
+        background: var(--green);
+      }
+      [aria-checked="true"] .track::before {
+        background: #102a24;
+        transform: translateX(18px);
+      }
+      #shutdownDialog {
+        text-align: center;
+      }
+      #shutdownDialog svg {
+        color: #ff9a96;
+        align-self: center;
+      }
+      #shutdownDialog h2 {
+        font-size: 20px;
+      }
+      #shutdownWarning {
+        font-size: 40px;
+        font-weight: 650;
+        color: #ffb1ad;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+      }
+      #shutdownPending {
+        color: #ffb7b3;
+        background: #412831;
+        border-color: #86515b;
+      }
+      #systemStats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        margin: 0;
+        gap: 8px;
+      }
+      #systemStats > div {
+        padding: 9px 12px;
+        background: #131e26;
+        border-radius: 12px;
+      }
+      #systemStats dt {
+        color: var(--soft);
+        font-size: 13px;
+      }
+      #systemStats dd {
+        margin: 3px 0 0;
+        font-weight: 600;
+      }
+      #powerActions button {
+        font-size: 14px;
+        padding-inline: 5px;
+      }
+      #find {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        color: var(--green);
+      }
+      #objects {
+        max-height: 215px;
+        overflow: auto;
+      }
+      #objects div {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--edge);
+      }
+      #objects span {
+        overflow-wrap: anywhere;
+        flex: 1;
+      }
+      #objects button {
+        padding: 5px 10px;
+        min-height: 36px;
+      }
+      #login {
+        width: min(380px, 92vw);
+        margin: 12vh auto;
+        padding: 26px;
+      }
+      #login input {
+        font-size: 20px;
+        letter-spacing: 4px;
+      }
+      #feedback {
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      #notice {
+        position: fixed;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #ffdfaa;
+        padding: 12px 18px;
+        border-radius: 12px;
+        color: #271c14;
+        max-width: 90vw;
+        z-index: 5;
+      }
+      #mapColumn {
+        min-width: 0;
+        align-self: start;
+      }
+      #openVision,
+      #closeVision,
+      #nextVision,
+      #showMask {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        font-size: 13px;
+        padding: 6px 10px;
+      }
+      #nextVision {
+        margin-left: auto;
+        flex: none;
+        color: var(--green);
+      }
+      #openVision {
+        color: var(--green);
+        background: #193333;
+        border-color: #375d55;
+        min-height: 36px;
+      }
+      #openVision:hover {
+        background: #224640;
+      }
+      #visionPanel:not([hidden]) ~ :is(#scene, #foot) {
+        display: none;
+      }
+      #visionPanel {
+        gap: 12px;
+        padding: 14px;
+        background: var(--panel);
+        border-radius: 24px;
+        border: 1px solid #2b3943;
+      }
+      #visionSource {
+        display: flex;
+        gap: 2px;
+        background: var(--bg);
+        border-radius: 14px;
+        padding: 4px;
+      }
+      #visionSource button {
+        min-height: 36px;
+        border: 0;
+        border-radius: 10px;
+        padding: 6px 12px;
+        background: transparent;
+        color: var(--soft);
+        font-size: 13px;
+      }
+      #visionSource [aria-pressed="true"] {
+        background: #30414e;
+        color: var(--ink);
+      }
+      #visionPreview {
+        display: grid;
+        place-items: center;
+        position: relative;
+        overflow: hidden;
+        aspect-ratio: 4 / 3;
+        width: 100%;
+        max-height: min(62dvh, max(180px, 100dvh - 350px));
+        background: #0c1319;
+        border-radius: 14px;
+      }
+      #visionFrame img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      #visionFrame.raw img + img {
+        display: none;
+      }
+      #visionBadge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        color: var(--green);
+        background: #0d171feb;
+        padding: 5px 10px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      #visionBadge.demo {
+        color: #ffbe66;
+      }
+      #visionMessage {
+        text-align: center;
+        max-width: 32ch;
+        overflow-wrap: anywhere;
+        padding: 10px;
+      }
+      #visionFrame:not(:empty) + #visionMessage {
+        position: absolute;
+        bottom: 10px;
+        max-width: calc(100% - 20px);
+        border-radius: 12px;
+        background: #231d13f2;
+        color: #ffca84;
+        font-weight: 600;
+      }
+      #showMask {
+        background: transparent;
+        border: 0;
+        padding-inline: 0;
+        gap: 10px;
+      }
+      #visionLegend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(150px, 48%), 1fr));
+        gap: 8px;
+        font-size: 13px;
+      }
+      #visionLegend > div {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: #131e26;
+      }
+      #visionLegend > div::before {
+        content: "";
+        flex: 0 0 9px;
+        height: 9px;
+        border-radius: 3px;
+        background: var(--color);
+      }
+      #visionLegend [data-empty] {
+        color: var(--soft);
+      }
+      #visionLegend [data-empty]::before {
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--color);
+      }
+      #visionLegend strong {
+        margin-left: auto;
+      }
+      @media (max-width: 430px) {
+        #visionPanel {
+          gap: 8px;
+          padding: 10px;
+        }
+        #visionSource button,
+        #closeVision {
+          padding-inline: 7px;
+        }
+        #visionLegend > div {
+          gap: 4px;
+          padding-inline: 6px;
+          font-size: 12px;
+        }
+      }
+      .mapKey {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+      }
+      #costToggle {
+        display: inline-flex;
+        gap: 7px;
+        min-height: 36px;
+        align-items: center;
+        cursor: pointer;
+      }
+      #showCosts {
+        margin: 0;
+        padding: 0;
+        min-height: 0;
+        width: 17px;
+        height: 17px;
+        accent-color: var(--mint, #80e7c4);
+      }
+      #costKey {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px 12px;
+        width: 100%;
+        font-size: 12px;
+      }
+      .mapKey span {
+        white-space: nowrap;
+      }
+      footer {
+        flex-wrap: wrap;
+        padding: 10px 2px 0;
+        font-size: 13px;
+        color: var(--soft);
+      }
+      .mono {
+        font-variant-numeric: tabular-nums;
+      }
+      #poseAuto {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 36px;
+        cursor: pointer;
+      }
+      #autoFit {
+        margin: 0;
+        min-height: 0;
+        width: 19px;
+        height: 19px;
+        accent-color: var(--green);
+      }
+      #panMap[aria-pressed="true"] {
+        color: #102a24;
+        background: var(--green);
+      }
+      #panMap svg {
+        display: block;
+        margin: auto;
+      }
+      canvas.overArea,
+      canvas.movable {
+        cursor: grab;
+      }
+      canvas.overArea:active,
+      canvas.movable:active {
+        cursor: grabbing;
+      }
+      @media (max-width: 850px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 10px;
+        }
+        main,
+        header {
+          padding-left: 12px;
+          padding-right: 12px;
+        }
+        header {
+          min-height: 62px;
+          padding-block: 9px;
+        }
+        h1 {
+          font-size: 18px;
+        }
+        #scene {
+          height: 42dvh;
+          min-height: 250px;
+        }
+        aside {
+          padding: 13px;
+          gap: 12px;
+          overflow: visible;
+        }
+        #bottom {
+          position: sticky;
+          top: 0;
+          bottom: 0;
+          background: var(--panel);
+          padding: 10px 0;
+          z-index: 2;
+          order: -1;
+          gap: 6px;
+        }
+        #caption,
+        #legend {
+          left: 10px;
+        }
+        #caption {
+          top: 10px;
+        }
+        #legend {
+          bottom: 10px;
+        }
+        #maptools {
+          right: 10px;
+          top: 10px;
+        }
+        .pill {
+          font-size: 12px;
+        }
+        .hideSmall {
+          display: none;
+        }
+        #notice {
+          bottom: 94px;
+        }
+        footer {
+          gap: 4px;
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 900px) {
+        header {
+          grid-template-columns: 1fr auto;
+          row-gap: 8px;
+          padding-bottom: 12px;
+        }
+        header > .mono {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        #quickActions {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+      }
+      @media (max-width: 535px) {
+        #quickActions {
+          grid-template-columns: repeat(4, 44px);
+        }
+        #quickMenu {
+          max-height: calc(100dvh - 174px);
+        }
+      }
+      @media (max-width: 350px) {
+        nav button {
+          font-size: 12px;
+          padding-inline: 2px;
+        }
+      }
+      .historyStat {
+        position: relative;
+      }
+      #systemStats .historyStat button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 5px;
+        min-height: 0;
+        width: 100%;
+        padding: 0;
+        background: none;
+        border: 0;
+        font-weight: inherit;
+        text-align: left;
+        transform: none;
+      }
+      .historyStat button::before {
+        position: absolute;
+        inset: 0;
+        content: "";
+        border-radius: 12px;
+        border: 1px solid #344956;
+      }
+      .historyStat button::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-right: 2px solid var(--green);
+        border-top: 2px solid var(--green);
+        transform: rotate(45deg);
+        flex: none;
+        margin-right: 2px;
+      }
+      .historyStat button:is(:hover, :focus-visible)::before {
+        border-color: var(--green);
+        background: #80e7c40a;
+      }
+      body:has(#historyDialog[open]) {
+        overflow: hidden;
+      }
+      #historyDialog {
+        width: min(546px, calc(100vw - 24px));
+        max-width: none;
+        max-height: 90dvh;
+        padding: clamp(14px, 4vw, 24px);
+        border: 1px solid #3c505f;
+        border-radius: 22px;
+        background: var(--panel);
+        color: var(--ink);
+        box-shadow: 0 24px 70px #0006;
+        overscroll-behavior: contain;
+      }
+      #historyDialog::backdrop {
+        background: #060c128f;
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+      }
+      #historyTitle {
+        font-size: 20px;
+        letter-spacing: -0.4px;
+      }
+      #closeHistory {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        min-height: 40px;
+        padding: 0;
+        border-radius: 50%;
+      }
+      #historyDialog .stack {
+        gap: 16px;
+        margin-top: 18px;
+      }
+      #historyMessage {
+        margin-top: 16px;
+      }
+      .historyTotals {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .historyTotals > div {
+        background: #121c24;
+        border-radius: 14px;
+        padding: 13px 15px;
+      }
+      .historyTotals strong {
+        display: block;
+        font-size: clamp(17px, 4.2vw, 21px);
+        margin-top: 4px;
+        line-height: 1.25;
+      }
+      #totalDistance {
+        color: var(--green);
+      }
+      #batteryLevel {
+        font-weight: 650;
+        font-size: 36px;
+        line-height: 1;
+        letter-spacing: -1px;
+      }
+      #batteryDetail {
+        display: block;
+        margin-top: 5px;
+      }
+      #historyRange {
+        display: flex;
+        gap: 3px;
+        padding: 4px;
+        border-radius: 13px;
+        background: var(--bg);
+      }
+      #historyRange button {
+        background: none;
+        border: 0;
+        min-height: 34px;
+        padding: 6px 12px;
+        font-size: 13px;
+        color: var(--soft);
+        border-radius: 10px;
+      }
+      #historyRange button[aria-pressed="true"] {
+        color: var(--ink);
+        background: #30414e;
+      }
+      #batteryChart {
+        width: 100%;
+        height: 186px;
+        display: block;
+        touch-action: pan-y;
+        cursor: crosshair;
+        outline-offset: 3px;
+      }
+      #batteryChart text {
+        font: 12px system-ui;
+        fill: var(--soft);
+      }
+      #historyKey {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      #historyKey span::before {
+        content: "";
+        display: inline-block;
+        vertical-align: middle;
+        margin-right: 6px;
+        width: 14px;
+        height: 3px;
+        background: currentColor;
+        border-radius: 3px;
+      }
+      #graphInfo {
+        margin-top: 6px;
+        min-height: 20px;
+      }
+      #sessionList {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        max-height: min(38dvh, 300px);
+        overflow: auto;
+      }
+      .sessionRow {
+        display: grid;
+        grid-template-columns: 1.45fr 1fr 1fr;
+        gap: 6px;
+        align-items: baseline;
+      }
+      .sessionRow > :not(:first-child) {
+        text-align: right;
+      }
+      #sessionList li {
+        padding: 12px 0;
+        border-top: 1px solid var(--edge);
+        font-size: 14px;
+      }
+      #sessionList small {
+        display: block;
+        font-size: 12px;
+      }
+      @media (max-width: 420px) {
+        #historyDialog .stack {
+          gap: 13px;
+        }
+        .historyTotals > div {
+          padding: 11px 9px;
+        }
+        #historyRange button {
+          padding: 6px 8px;
+        }
+        #historyDialog .sessionRow {
+          font-size: 12px;
+          grid-template-columns: 1.35fr 1fr 0.9fr;
+        }
+        #historyDialog small {
+          font-size: 12px;
+        }
+        #batteryChart {
+          height: 158px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <svg
+          width="35"
+          height="35"
+          viewBox="0 0 36 36"
+          style="flex: none"
+          fill="none"
+          stroke="#80e7c4"
+          stroke-width="2.4"
+        >
+          <rect x="4" y="6" width="28" height="25" rx="8" />
+          <path d="M12 6V3h12v3M1 15v7m34-7v7" />
+          <path d="M12 17v4m12-4v4" stroke-linecap="round" stroke-width="4" />
+        </svg>
+        <h1>Turtlebot</h1>
+      </div>
+      <div id="quickActions" role="group" aria-label="Быстрые действия" hidden>
+        <button id="quickEdit" aria-pressed="false" hidden>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="m15 5 4 4M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"
+            />
+          </svg>
+        </button>
+        <div
+          id="quickMenu"
+          role="menu"
+          aria-label="Назначить действие"
+          hidden
+        ></div>
+      </div>
+      <div class="spread mono">
+        <span id="connection" class="hint">Подключение</span>
+        <button
+          id="battery"
+          aria-label="История заряда аккумулятора"
+          aria-describedby="power"
+          aria-haspopup="dialog"
+          aria-controls="historyDialog"
+          hidden
+        >
+          <strong id="power"></strong>
+          <span
+            id="charging"
+            hidden
+            role="img"
+            aria-label="Вероятно, идёт зарядка"
+            title="Вероятно, идёт зарядка · по напряжению и положению у дока"
+          >
+            <svg width="14" height="18" viewBox="8 6 16 20" aria-hidden="true">
+              <path
+                d="M18 7 9 18h6l-1 7 9-11h-6Z"
+                fill="currentColor"
+                stroke="currentColor"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+        </button>
+      </div>
+    </header>
+    <form id="login" class="stack" hidden>
+      <h2>Подключение к роботу</h2>
+      <p class="hint">Введите восьмизначный код с Jetson.</p>
+      <input
+        id="code"
+        inputmode="numeric"
+        pattern="[0-9]{8}"
+        required
+        maxlength="8"
+        placeholder="00000000"
+        aria-label="Код подключения"
+      />
+      <button class="primary">Подключиться</button
+      ><small id="pairError"></small>
+    </form>
+    <main id="app" hidden>
+      <div id="mapColumn">
+        <section id="visionPanel" aria-label="Распознавание препятствий" hidden>
+          <div class="spread">
+            <button id="closeVision">
+              <span aria-hidden="true">←</span> К карте
+            </button>
+            <div id="visionSource" role="group" aria-label="Источник кадра">
+              <button id="visionCamera" aria-pressed="true">Камера</button>
+              <button id="visionDemo" aria-pressed="false">Симуляция</button>
+            </div>
+          </div>
+          <div id="visionPreview">
+            <div id="visionFrame"></div>
+            <div class="hint" id="visionMessage" role="status"></div>
+            <div id="visionBadge" hidden></div>
+          </div>
+          <div class="spread">
+            <div>
+              <h2>Распознавание</h2>
+              <small>Доля кадра в %. На движение не влияет.</small>
+            </div>
+            <button id="showMask" role="switch" aria-checked="true" disabled>
+              Маска<span class="track" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div id="visionLegend" class="mono" aria-label="Доля кадра" hidden>
+            <div style="--color: #ff5b68">
+              Преграды<strong data-key="obstacle"></strong>
+            </div>
+            <div style="--color: #ffbe66">
+              Ковёр<strong data-key="carpet"></strong>
+            </div>
+            <div style="--color: #7fe6c6">
+              Пол<strong data-key="floor"></strong>
+            </div>
+            <div style="--color: #a4b7c4">
+              Неясно<strong data-key="unknown"></strong>
+            </div>
+          </div>
+          <div class="spread">
+            <small id="visionTime" class="mono" hidden></small>
+            <button id="nextVision" hidden>
+              Следующий кадр <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </section>
+        <div id="scene">
+          <canvas id="map" aria-label="Карта квартиры"></canvas>
+          <div id="station" hidden role="img" aria-label="Зарядная станция">
+            <svg
+              width="32"
+              height="48"
+              viewBox="0 0 32 48"
+              style="display: block"
+            >
+              <path d="M16 16V44" stroke="#13202a" stroke-width="4" />
+              <path d="M16 16V44" stroke="currentColor" stroke-width="2" />
+              <circle
+                cx="16"
+                cy="44"
+                r="3"
+                fill="currentColor"
+                stroke="#13202a"
+              />
+              <circle
+                cx="16"
+                cy="16"
+                r="13"
+                fill="#222b32"
+                stroke="currentColor"
+                stroke-width="2"
+              />
+              <path
+                d="M18 7 9 18h6l-1 7 9-11h-6Z"
+                fill="currentColor"
+                stroke="currentColor"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+          <div id="mapDeletes" hidden></div>
+          <div id="caption" class="pill">
+            <span class="dot green"></span
+            ><span id="mapTitle">Ожидание карты</span>
+          </div>
+          <div id="maptools">
+            <button id="plus" aria-label="Приблизить">+</button
+            ><button id="minus" aria-label="Отдалить">−</button
+            ><button id="fit" aria-label="Показать всю карту">⌖</button>
+            <button
+              id="panMap"
+              aria-label="Перемещать карту"
+              aria-pressed="false"
+              title="Перемещать карту"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"
+                />
+              </svg>
+            </button>
+          </div>
+          <span id="legend" class="pill mono">—</span>
+          <button id="go" aria-label="Go" hidden disabled>Go</button>
+        </div>
+        <footer id="foot" hidden>
+          <div class="mapKey">
+            <span>● Робот</span><span style="color: #b7a0ff">● Цель</span>
+            <span class="green">● Лидар</span
+            ><span style="color: #ffce63">⚡ Док</span>
+            <label
+              id="costToggle"
+              title="Показать локальную карту стоимости Nav2"
+            >
+              <input id="showCosts" type="checkbox" checked />Локальная карта
+              Nav2
+            </label>
+            <button id="openVision" aria-controls="visionPanel">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M5 6h2l2-3h6l2 3h2a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z"
+                />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+              Камера
+            </button>
+            <span id="costStatus" hidden></span>
+            <span id="avoidKey" class="amber" hidden>▧ Объезд</span>
+          </div>
+          <span>Заезд на контакты отключён</span>
+          <div id="costKey" hidden>
+            <span style="color: #ff677e">■ Препятствие</span>
+            <span style="color: #ff925e">■ Риск столкновения</span>
+            <span style="color: #ffca77">■ Высокая стоимость проезда</span>
+          </div>
+        </footer>
+        <details id="pidPanel" hidden>
+          <summary>Настройка PID <small>Коэффициенты и график</small></summary>
+          <div class="stack mono" id="pidLayout">
+            <div>
+              <label
+                >Kp
+                <input
+                  type="range"
+                  id="kp"
+                  min="0"
+                  max="10"
+                  step="0.1"
+                  value="1.1"
+                /><output for="kp">1.1</output></label
+              >
+              <label
+                >Ki
+                <input
+                  type="range"
+                  id="ki"
+                  min="0"
+                  max="10"
+                  step="0.1"
+                  value="1.3"
+                /><output for="ki">1.3</output></label
+              >
+              <label
+                >Kd
+                <input
+                  type="range"
+                  id="kd"
+                  min="0"
+                  max="10"
+                  step="0.01"
+                  value="0.01"
+                /><output for="kd">0.01</output></label
+              >
+              <label
+                >Kff
+                <input
+                  type="range"
+                  id="kff"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value="0.65"
+                /><output for="kff">0.65</output></label
+              >
+              <div class="row">
+                <button id="pidReset">Исходные</button>
+                <button id="pidApply" class="primary" disabled>
+                  Применить
+                </button>
+              </div>
+            </div>
+            <div class="stack">
+              <small class="spread">
+                <span>━━ Факт</span
+                ><span title="По команде Jetson после ограничения скорости"
+                  >┄┄ Уставка</span
+                ><span>мм/с · 20 с</span>
+              </small>
+              <canvas
+                id="pidGraph"
+                aria-label="Уставка и фактическая скорость каждого колеса за 20 секунд"
+              ></canvas>
+              <small id="pidSource"
+                >Уставка рассчитана по команде Jetson.</small
+              >
+              <small id="pidMessage" role="status"></small>
+            </div>
+            <small style="grid-column: 1/-1"
+              >Исходные значения заданы в драйвере. Изменения действуют до
+              перезапуска драйвера или контроллера.</small
+            >
+          </div>
+        </details>
+      </div>
+      <aside>
+        <nav>
+          <button data-tab="ride" class="selected">Карта</button
+          ><button data-tab="edit">Разметка</button
+          ><button data-tab="control">Пульт</button
+          ><button data-tab="log">Настройки</button>
+        </nav>
+        <section id="ride">
+          <div id="places" class="wrap"></div>
+          <div id="poseHelp" class="stack" hidden>
+            <label id="poseAuto"
+              ><input id="autoFit" type="checkbox" checked />Совмещать
+              автоматически</label
+            >
+            <small id="poseHint" role="status"></small>
+            <button id="undoFit" hidden>Вернуть мою отметку</button>
+            <div class="row" id="poseAngles">
+              <button
+                id="turnCCW"
+                aria-label="На градус против часовой стрелки"
+              >
+                ↶ 1°
+              </button>
+              <button id="turnCW" aria-label="На градус по часовой стрелке">
+                ↷ 1°
+              </button>
+            </div>
+          </div>
+          <button id="initial" hidden>Указать позицию</button>
+          <button id="cancelPose" hidden>Отмена</button>
+          <button id="reserve" hidden>Автовозврат</button>
+          <div id="mapping" class="stack">
+            <button id="explore" class="primary">Построить карту</button>
+            <button id="save">Сохранить карту</button>
+            <small id="saved"></small>
+          </div>
+          <strong id="activeMap" class="green" hidden></strong>
+          <button
+            id="mapsToggle"
+            aria-expanded="false"
+            aria-controls="libraryList"
+          >
+            Мои карты
+          </button>
+          <div id="libraryList" hidden></div>
+          <button id="resetMap">Сбросить карту</button>
+        </section>
+        <section id="edit" hidden>
+          <h2>Объекты карты</h2>
+          <select id="kind" aria-label="Тип объекта">
+            <option value="point">Место</option>
+            <option value="room">Комната</option>
+            <option value="wall">Виртуальная стена</option>
+            <option value="zone">Запретная зона</option>
+            <option value="home">Подход к доку</option>
+          </select>
+          <input
+            id="name"
+            maxlength="48"
+            placeholder="Название"
+            aria-label="Название"
+          />
+          <small id="help"></small>
+          <div class="row">
+            <button id="here">Я здесь</button
+            ><button id="undo">Отменить точку</button>
+          </div>
+          <button class="primary" id="add">Добавить</button>
+          <button id="cancelEdit" hidden>Отменить правки</button>
+          <button id="rooms">Предложить комнаты</button>
+          <div id="objects"></div>
+        </section>
+        <section id="control" hidden>
+          <img id="cam" alt="Камера робота" />
+          <div class="drive-controls">
+            <div id="pad" aria-label="Джойстик"><div id="knob"></div></div>
+            <button
+              id="lamp"
+              aria-pressed="false"
+              aria-label="Белый свет на 100%"
+            >
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M9 17c0-3.5-3.5-4-3.5-8a6.5 6.5 0 1 1 13 0c0 4-3.5 4.5-3.5 8zM9.5 20h5M11 22h2"
+                />
+                <path d="M9 9a3 3 0 0 1 3-3" />
+              </svg>
+            </button>
+          </div>
+          <div class="drive-hint">
+            <span class="arrow-keys" aria-hidden="true">
+              <kbd id="ArrowUp">↑</kbd><kbd id="ArrowLeft">←</kbd>
+              <kbd id="ArrowDown">↓</kbd><kbd id="ArrowRight">→</kbd>
+            </span>
+            <small
+              >Чем дальше стик от центра, тем выше скорость. Для разгона нажмите
+              стрелку несколько раз и удерживайте. Отпустите для
+              остановки.</small
+            >
+          </div>
+          <small class="amber"
+            >На пульте робот не остановится перед препятствием, в запретной зоне
+            или при пробуксовке.</small
+          >
+          <div id="pidMobile" hidden></div>
+        </section>
+        <section id="log" hidden>
+          <button id="find">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="2" fill="currentColor" />
+              <path
+                d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4-8.4a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
+              />
+            </svg>
+            <span>Найти робота</span>
+          </button>
+          <div class="settings-list">
+            <button id="sounds" role="switch" aria-checked="false">
+              <span>Звуки событий</span
+              ><span class="track" aria-hidden="true"></span>
+            </button>
+            <button
+              id="light"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="lightLabel"
+              aria-describedby="lightHelp"
+            >
+              <span
+                ><span id="lightLabel">Автосвет</span
+                ><small id="lightHelp"
+                  >Включает белый свет в темноте</small
+                ></span
+              >
+              <span class="track" aria-hidden="true"></span>
+            </button>
+            <button
+              id="autoShutdown"
+              role="switch"
+              aria-checked="true"
+              aria-labelledby="shutdownLabel"
+              aria-describedby="shutdownHelp"
+            >
+              <span
+                ><span id="shutdownLabel"
+                  >Выключать Jetson при заряде 5% и ниже</span
+                >
+                <small id="shutdownHelp"
+                  >За минуту до выключения робот мигает красным и подаёт сигнал
+                  каждые 5 секунд.</small
+                ></span
+              >
+              <span class="track" aria-hidden="true"></span>
+            </button>
+          </div>
+          <h2>Состояние</h2>
+          <dl id="systemStats" class="mono">
+            <div>
+              <dt>Процессор</dt>
+              <dd id="cpu">—</dd>
+            </div>
+            <div>
+              <dt>Память</dt>
+              <dd id="ram">—</dd>
+            </div>
+            <div>
+              <dt>Температура CPU</dt>
+              <dd id="temp">—</dd>
+            </div>
+            <div class="historyStat">
+              <dt>
+                <button
+                  id="uptimeHistoryButton"
+                  aria-haspopup="dialog"
+                  aria-controls="historyDialog"
+                >
+                  Время работы
+                </button>
+              </dt>
+              <dd id="uptime">—</dd>
+            </div>
+            <div class="historyStat">
+              <dt>
+                <button
+                  id="batteryHistoryButton"
+                  aria-haspopup="dialog"
+                  aria-controls="historyDialog"
+                >
+                  Аккумулятор
+                </button>
+              </dt>
+              <dd id="batteryStats">—</dd>
+            </div>
+            <div>
+              <dt>Ток</dt>
+              <dd id="amps">—</dd>
+            </div>
+          </dl>
+          <div id="powerActions" class="row">
+            <button id="reboot">Перезагрузить</button>
+            <button id="shutdown" class="red">Выключить</button>
+          </div>
+        </section>
+        <div id="bottom">
+          <button id="shutdownPending" aria-haspopup="dialog" hidden></button>
+          <div class="spread">
+            <strong id="mode">Ожидание</strong
+            ><small class="mono" id="speed">—</small>
+          </div>
+          <div class="amber" id="feedback" role="status"></div>
+          <button
+            id="stop"
+            title="Остановить робота, отменить задание и автовозврат (пробел)"
+          >
+            ■ &nbsp; СТОП
+          </button>
+        </div>
+      </aside>
+    </main>
+    <dialog id="historyDialog" class="mono" aria-labelledby="historyTitle">
+      <div class="spread">
+        <h2 id="historyTitle"></h2>
+        <button id="closeHistory" aria-label="Закрыть" autofocus>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M6 18L18 6" />
+          </svg>
+        </button>
+      </div>
+      <p class="hint" id="historyMessage" role="status" hidden></p>
+      <div id="batteryHistory" class="stack" hidden>
+        <div class="spread wrap">
+          <div>
+            <div id="batteryLevel"></div>
+            <small id="batteryDetail"></small>
+          </div>
+          <div id="historyRange" role="group" aria-label="Период графика">
+            <button data-days="1" aria-pressed="true">24 ч</button>
+            <button data-days="7" aria-pressed="false">7 дней</button>
+          </div>
+        </div>
+        <div>
+          <svg
+            id="batteryChart"
+            role="img"
+            aria-label="Уровень заряда по времени"
+            tabindex="0"
+          ></svg>
+          <div id="graphInfo" class="hint">
+            <div id="historyKey">
+              <span style="color: #ffcf66">Разряд</span
+              ><span class="green">Зарядка</span>
+            </div>
+            <div id="historyPoint" hidden></div>
+          </div>
+        </div>
+        <div class="historyTotals">
+          <div>
+            <small>От 100 до 0%</small><strong id="fullRuntime"></strong>
+          </div>
+          <div>
+            <small id="batteryTarget"></small
+            ><strong id="batteryRemaining"></strong>
+          </div>
+        </div>
+        <p id="runtimeNote" class="hint"></p>
+      </div>
+      <div id="uptimeHistory" class="stack" hidden>
+        <div class="historyTotals">
+          <div>
+            <small>Общее время</small><strong id="totalUptime"></strong>
+          </div>
+          <div>
+            <small>Общий пробег</small><strong id="totalDistance"></strong>
+          </div>
+        </div>
+        <p id="trackingSince" class="hint"></p>
+        <div class="sessionRow hint">
+          <span>Запуск Jetson</span><span>Время</span><span>Пробег</span>
+        </div>
+        <ol id="sessionList" aria-label="Последние запуски Jetson"></ol>
+      </div>
+    </dialog>
+    <dialog
+      id="shutdownDialog"
+      aria-labelledby="shutdownHeading"
+      aria-describedby="shutdownText shutdownWarning"
+    >
+      <div class="stack">
+        <svg
+          width="48"
+          height="32"
+          viewBox="0 0 48 32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          aria-hidden="true"
+        >
+          <rect x="3" y="5" width="38" height="22" rx="5" />
+          <path d="M45 13v6" stroke-linecap="round" />
+          <rect
+            x="7"
+            y="9"
+            width="5"
+            height="14"
+            rx="1"
+            stroke="none"
+            fill="currentColor"
+          />
+        </svg>
+        <h2 id="shutdownHeading">Низкий заряд</h2>
+        <p id="shutdownText">
+          Поставьте робота на зарядку. До выключения Jetson осталось
+        </p>
+        <div id="shutdownWarning" role="status" aria-live="off"></div>
+        <small>Несохранённая карта будет потеряна.</small>
+        <small class="amber" role="alert" id="shutdownError"></small>
+        <button id="cancelShutdown" class="primary">Отменить в этот раз</button>
+        <button id="hideShutdown">Свернуть</button>
+      </div>
+    </dialog>
+    <dialog id="mapDialog" aria-labelledby="mapHeading">
+      <form id="mapForm">
+        <h2 id="mapHeading">Сохранить карту</h2>
+        <label for="mapName">Название карты</label>
+        <input id="mapName" required maxlength="80" autocomplete="off" />
+        <small id="mapError" class="red" role="alert" hidden></small>
+        <div class="row">
+          <button id="cancelMap" type="button">Отмена</button>
+          <button id="submitMap" class="primary" type="submit">
+            Сохранить
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <div id="notice" role="alert" hidden></div>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        map = $("map"),
+        ctx = map.getContext("2d");
+      let state = null,
+        tab = "ride",
+        selected = null,
+        aligning = false,
+        fitRequest = null,
+        fitOriginal = null,
+        fitMessage = "",
+        routeTarget = null,
+        routeRequest = null,
+        sending = false,
+        mapSession = null,
+        restart = null,
+        draft = [],
+        image = null,
+        key = "",
+        scale = 1,
+        dx = 0,
+        dy = 0,
+        gesture = null,
+        panMode = false,
+        draftYaw = 0,
+        noticeTimer,
+        lastItems = "",
+        previousTime = 0;
+      const notify = (text) => {
+        clearTimeout(noticeTimer);
+        $("notice").hidden = false;
+        $("notice").textContent = text;
+        noticeTimer = setTimeout(() => ($("notice").hidden = true), 3600);
+      };
+      async function post(data, url = "/api/home") {
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+          signal: AbortSignal.timeout(data.op === "find" ? 6000 : 3500),
+        });
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(b.detail || "Нет связи");
+        return b;
+      }
+      async function run(data) {
+        try {
+          return await post(data);
+        } catch (e) {
+          notify(e.message);
+          return null;
+        }
+      }
+      $("login").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await post({ code: $("code").value }, "/api/pair");
+          $("code").value = "";
+          $("pairError").textContent = "";
+          poll();
+        } catch (e) {
+          $("pairError").textContent = e.message;
+        }
+      };
+      let editing = null;
+      const single = () => ["point", "home"].includes($("kind").value);
+      const aimHint =
+        "Нажмите на свободное место и потяните в сторону, куда должен смотреть робот.";
+      const areaDraft = () =>
+        tab === "edit" &&
+        !single() &&
+        $("kind").value !== "wall" &&
+        draft.length >= 3;
+      function clearEditor() {
+        $("kind").querySelector("option[hidden]")?.remove();
+        map.classList.remove("overArea");
+        editing = null;
+        draftYaw = 0;
+        draft = [];
+        $("name").value = "";
+      }
+      function openTab(next) {
+        if (next === "ride" || next === "edit") closeVision();
+        release();
+        gesture = null;
+        setPanMode(false);
+        if (next !== "ride" || aligning) selected = null;
+        clearFit();
+        aligning = false;
+        tab = next;
+        clearEditor();
+        lastItems = "";
+        document.querySelectorAll("nav button").forEach((b) => {
+          b.classList.toggle("selected", b.dataset.tab === tab);
+          $(b.dataset.tab).hidden = b.dataset.tab !== tab;
+        });
+        if (tab === "control") $("cam").src = "/camera";
+        else $("cam").removeAttribute("src");
+        $("pidPanel").hidden = tab !== "control";
+        syncPid();
+        if (tab === "log") refreshSystem();
+        render();
+      }
+      document
+        .querySelectorAll("nav button")
+        .forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
+      const vision = $("visionPanel"),
+        visionFrame = $("visionFrame"),
+        maskToggle = $("showMask");
+      let visionRequest,
+        visionTimer,
+        visionExpiry,
+        demoIndex = null;
+      function clearVision(message) {
+        clearTimeout(visionExpiry);
+        visionFrame.replaceChildren();
+        $("visionMessage").textContent = message;
+        $("visionMessage").hidden = false;
+        maskToggle.disabled = true;
+        $("visionBadge").hidden =
+          $("visionLegend").hidden =
+          $("visionTime").hidden =
+            true;
+      }
+      function pauseVision() {
+        clearTimeout(visionTimer);
+        visionRequest?.abort();
+        visionRequest = null;
+        clearVision("");
+      }
+      function closeVision() {
+        if (vision.hidden) return;
+        pauseVision();
+        vision.hidden = true;
+        draw();
+      }
+      async function loadVision() {
+        if (
+          vision.hidden ||
+          document.hidden ||
+          visionRequest ||
+          $("app").hidden
+        )
+          return;
+        const demo = demoIndex !== null,
+          started = performance.now(),
+          request = new AbortController(),
+          timeout = setTimeout(() => request.abort(), 6500);
+        visionRequest = request;
+        let delay = 2500;
+        try {
+          const r = await fetch(
+            demo
+              ? "/api/vision?source=simulation&sample=" + demoIndex
+              : "/api/vision",
+            { signal: request.signal, cache: "no-store" },
+          );
+          const data = await r.json();
+          if (request !== visionRequest) return;
+          if (!r.ok || !data.ok) {
+            clearVision(
+              data.error || data.detail || "Распознавание временно недоступно",
+            );
+            return;
+          }
+          const dark = !demo && data.dark === true;
+          if (
+            data.source !== (demo ? "simulation" : "camera") ||
+            !data.image.startsWith("data:image/jpeg;base64,") ||
+            (!dark &&
+              (!data.mask.startsWith("data:image/png;base64,") ||
+                !Number.isFinite(data.inference_ms))) ||
+            (!demo && !(Number.isFinite(data.age_ms) && data.age_ms >= 0))
+          )
+            throw Error();
+          const frame = new Image(),
+            mask = dark ? null : new Image();
+          frame.alt = demo ? "Пример из симулятора" : "Вид с передней камеры";
+          frame.src = data.image;
+          if (mask) {
+            mask.alt = "";
+            mask.src = data.mask;
+          }
+          await Promise.all([frame.decode(), mask?.decode()]);
+          if (request !== visionRequest) return;
+          // A lost connection must also expire the last good frame during a slow request.
+          const expire = () => clearVision("Кадр устарел. Ждём новый снимок…"),
+            age = Math.max(data.age_ms, performance.now() - started);
+          if (!demo && age >= 3000) return expire();
+          if (dark) {
+            clearVision(
+              data.warning || "Слишком темно. Нужен свет перед камерой",
+            );
+            visionFrame.replaceChildren(frame);
+            visionExpiry = setTimeout(expire, 3000 - age);
+            delay = 1000;
+            return;
+          }
+          if (
+            frame.naturalWidth * mask.naturalHeight !==
+            frame.naturalHeight * mask.naturalWidth
+          )
+            throw Error();
+          for (const el of $("visionLegend").querySelectorAll("[data-key]")) {
+            const value = data.classes[el.dataset.key];
+            if (!Number.isFinite(value) || value < 0 || value > 1)
+              throw Error();
+            el.textContent =
+              value > 0 && value < 0.01 ? "<1%" : Math.round(100 * value) + "%";
+            el.parentElement.toggleAttribute("data-empty", value === 0);
+          }
+          $("visionTime").textContent =
+            "Анализ · " + Math.round(data.inference_ms) + " мс";
+          $("visionTime").title = data.model;
+          $("visionBadge").textContent = demo
+            ? "Пример из симулятора · " + (demoIndex + 1) + " / 3"
+            : "Передняя камера";
+          $("visionBadge").classList.toggle("demo", demo);
+          // Replace the two decoded layers together, never overlay an older prediction.
+          visionFrame.replaceChildren(frame, mask);
+          $("visionMessage").hidden = true;
+          maskToggle.disabled = false;
+          $("visionBadge").hidden =
+            $("visionLegend").hidden =
+            $("visionTime").hidden =
+              false;
+          clearTimeout(visionExpiry);
+          if (!demo) visionExpiry = setTimeout(expire, 3000 - age);
+          delay = 1000;
+        } catch {
+          if (request === visionRequest)
+            clearVision(
+              demo
+                ? "Не удалось открыть пример"
+                : "Нет связи с камерой. Повторяем запрос…",
+            );
+        } finally {
+          clearTimeout(timeout);
+          if (request === visionRequest) {
+            visionRequest = null;
+            if (!demo) visionTimer = setTimeout(loadVision, delay);
+          }
+        }
+      }
+      function showVision(index) {
+        pauseVision();
+        demoIndex = index;
+        const demo = index !== null;
+        vision.hidden = false;
+        $("visionCamera").setAttribute("aria-pressed", String(!demo));
+        $("visionDemo").setAttribute("aria-pressed", String(demo));
+        $("nextVision").hidden = !demo;
+        $("visionMessage").textContent = demo
+          ? "Загружаем пример…"
+          : "Получаем кадр с камеры…";
+        loadVision();
+      }
+      $("openVision").onclick = () => {
+        if (gesture) return;
+        showVision(null);
+        $("closeVision").focus({ preventScroll: true });
+        // Keep the stop control in reach below the image on compact screens.
+        vision.scrollIntoView({ block: narrow.matches ? "start" : "nearest" });
+      };
+      $("visionCamera").onclick = () => showVision(null);
+      $("visionDemo").onclick = () => showVision(0);
+      $("nextVision").onclick = () => showVision((demoIndex + 1) % 3);
+      maskToggle.onclick = () => {
+        const raw = visionFrame.classList.toggle("raw");
+        maskToggle.setAttribute("aria-checked", String(!raw));
+      };
+      $("closeVision").onclick = () => {
+        closeVision();
+        $("openVision").focus({ preventScroll: true });
+      };
+      for (const id of ["ride", "edit"])
+        $(id).addEventListener("click", closeVision, true);
+      document.addEventListener("visibilitychange", () => {
+        if (vision.hidden) return;
+        if (document.hidden) pauseVision();
+        else showVision(demoIndex);
+      });
+      function size() {
+        const g = state?.map,
+          w = map.clientWidth,
+          h = map.clientHeight;
+        const k = g
+          ? (scale * Math.min((w - 32) / g.w, (h - 40) / g.h)) / g.r
+          : 50;
+        const cx = g ? g.origin[0] + (g.w * g.r) / 2 : 0,
+          cy = g ? g.origin[1] + (g.h * g.r) / 2 : 0;
+        return { w, h, k, ox: w / 2 + dx - k * cx, oy: h / 2 + dy + k * cy };
+      }
+      // Each button is a sibling of the canvas, so taps never begin a map gesture.
+      function positionDeletes(at, w, h, outline) {
+        const layer = $("mapDeletes");
+        layer.hidden = !!restart || tab !== "edit" || panMode || !state?.map;
+        if (layer.hidden) return;
+        const placed = [];
+        const tools = $("maptools"),
+          caption = $("caption");
+        const captionX = caption.offsetLeft + caption.offsetWidth + 20;
+        const captionY = caption.offsetTop + caption.offsetHeight + 20;
+        const toolX = tools.offsetLeft - 20;
+        const toolY = tools.offsetTop + tools.offsetHeight + 20;
+        for (const [i, item] of state.items.entries()) {
+          const btn = layer.children[i];
+          if (!btn) continue;
+          const points =
+            editing?.index === i && outline.length ? outline : item.points;
+          const pixels = points.map(at);
+          const xs = pixels.map((p) => p[0]),
+            ys = pixels.map((p) => p[1]);
+          const right = Math.max(...xs),
+            top = Math.min(...ys);
+          btn.hidden =
+            right < 0 || top > h || Math.min(...xs) > w || Math.max(...ys) < 0;
+          if (btn.hidden) continue;
+          // Follow the real corner of a rotated outline, leaving drag handles clear.
+          const distance = ([x, y]) => Math.hypot(right - x, top - y);
+          const [cx, cy] = pixels.reduce((best, p) =>
+            distance(p) < distance(best) ? p : best,
+          );
+          const point = points.length === 1;
+          const label = point ? ctx.measureText(item.name).width / 2 : 0;
+          const gap = point || editing?.index === i ? 17 : 6;
+          let x = Math.max(20, Math.min(w - 20, cx + label + gap));
+          let y = Math.max(20, Math.min(h - 20, cy - gap));
+          if (x > toolX && y < toolY) x = toolX;
+          if (x < captionX && y < captionY) y = captionY;
+          while (
+            placed.some(([u, v]) => Math.hypot(u - x, v - y) < 40) &&
+            y + 40 <= h - 20
+          )
+            y += 40;
+          placed.push([x, y]);
+          btn.style.left = x - 20 + "px";
+          btn.style.top = y - 20 + "px";
+        }
+      }
+      function midpoint(points) {
+        return points.reduce(
+          ([u, v], [x, y]) => [u + x / points.length, v + y / points.length],
+          [0, 0],
+        );
+      }
+      function positionStation(at, w, h) {
+        const pin = $("station");
+        const point = state?.map && state.dock_marker;
+        pin.hidden = !point;
+        if (!point) return;
+        const [x, y] = at(point);
+        pin.hidden = x < 0 || y < 0 || x > w || y > h;
+        if (pin.hidden) return;
+        // Anchor the tip at the contact face. Keep the bolt clear of the robot.
+        const above = y >= 48 && !(x < 210 && y < 106);
+        const below = y <= h - 48;
+        let angle = above || !below ? 0 : 180;
+        if (state.pose) {
+          const [rx, ry] = at(state.pose);
+          if (Math.hypot(rx - x, ry - (y + (angle ? 28 : -28))) < 27)
+            angle = x < w / 2 ? 90 : -90;
+        }
+        pin.style.left = x - 16 + "px";
+        pin.style.top = y - 44 + "px";
+        pin.style.transformOrigin = "16px 44px";
+        pin.style.transform = "rotate(" + angle + "deg)";
+        pin
+          .querySelector("svg path:last-child")
+          .setAttribute("transform", "rotate(" + -angle + " 16 16)");
+      }
+      function clearRoute() {
+        routeRequest?.abort();
+        routeRequest = routeTarget = null;
+      }
+      async function previewRoute(target) {
+        clearRoute();
+        if (!target) return;
+        routeTarget = target;
+        const request = (routeRequest = new AbortController());
+        const timer = setTimeout(() => request.abort(), 3200);
+        target.route = null;
+        target.error = "";
+        try {
+          const [x, y] = target.p;
+          const response = await fetch(
+            "/api/preview?" + new URLSearchParams({ x, y, yaw: target.yaw }),
+            { signal: request.signal },
+          );
+          const data = await response.json();
+          if (!response.ok || !data.path?.length)
+            throw Error(data.detail || "Маршрут не найден");
+          if (routeRequest === request) target.route = data.path;
+        } catch (error) {
+          if (routeRequest === request)
+            target.error =
+              error.name === "AbortError"
+                ? "Планировщик не отвечает"
+                : error.message;
+        } finally {
+          clearTimeout(timer);
+          if (routeRequest === request) {
+            routeRequest = null;
+            render();
+          }
+        }
+      }
+      function positionGo(at, w, h) {
+        const go = $("go");
+        go.hidden = true;
+        if (
+          aligning ||
+          tab !== "ride" ||
+          !state?.map ||
+          !selected ||
+          gesture ||
+          panMode ||
+          state.mode !== "idle" ||
+          state.fault
+        )
+          return;
+        const [x, y] = at(selected.p);
+        if (x < 0 || y < 0 || x > w || y > h) return;
+        const tools = $("maptools"),
+          caption = $("caption"),
+          legend = $("legend");
+        const left = Math.max(
+          6,
+          Math.min(x - 33, w - 72, tools.offsetLeft - 72),
+        );
+        const above = y - 68;
+        const topLimit =
+          left < caption.offsetLeft + caption.offsetWidth + 5
+            ? caption.offsetTop + caption.offsetHeight + 5
+            : 6;
+        const bottomLimit =
+          left < legend.offsetLeft + legend.offsetWidth + 5
+            ? legend.offsetTop - 49
+            : h - 50;
+        go.style.left = left + "px";
+        go.style.top =
+          (above >= topLimit ? above : Math.min(y + 24, bottomLimit)) + "px";
+        go.hidden = false;
+      }
+      const costs = $("showCosts");
+      let costLayer = null,
+        costRequest = null,
+        nextCost = 0;
+      try {
+        costs.checked = localStorage.getItem("tb.localCosts") !== "off";
+      } catch {}
+      function clearCosts() {
+        costRequest?.abort();
+        costRequest = costLayer = null;
+        nextCost = 0;
+        $("costKey").hidden = true;
+        $("costStatus").hidden = true;
+      }
+      function costCanvas(grid) {
+        const { w, h, r, origin, cells } = grid;
+        if (
+          !(w > 0 && h > 0 && w <= 256 && h <= 256 && r > 0) ||
+          origin.length !== 3 ||
+          !origin.every(Number.isFinite)
+        )
+          throw Error();
+        const raw = atob(cells);
+        if (raw.length !== w * h) throw Error();
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const q = c.getContext("2d"),
+          pixels = q.createImageData(w, h);
+        for (let i = 0; i < raw.length; i++) {
+          const value = raw.charCodeAt(i);
+          if (!value || value === 255) continue; // Free and unknown cells.
+          const index = 4 * ((h - 1 - Math.floor(i / w)) * w + (i % w));
+          pixels.data.set(
+            value === 254
+              ? [255, 68, 96, 238]
+              : value === 253
+                ? [255, 119, 68, 202]
+                : [255, 192, 73, 28 + Math.round((129 * value) / 252)],
+            index,
+          );
+        }
+        q.putImageData(pixels, 0, 0);
+        return { canvas: c, origin, width: w * r, height: h * r };
+      }
+      function canOverlay() {
+        return (
+          vision.hidden &&
+          costs.checked &&
+          !restart &&
+          !aligning &&
+          state?.map &&
+          state.pose &&
+          state.odom &&
+          !state.scan_mismatch &&
+          !state.locating &&
+          state.odom_age < 0.7 &&
+          freshScan()
+        );
+      }
+      async function refreshCosts() {
+        if (!canOverlay() || document.hidden) return clearCosts();
+        if (costRequest || performance.now() < nextCost) return;
+        const request = new AbortController();
+        costRequest = request;
+        const timer = setTimeout(() => request.abort(), 1450);
+        try {
+          const res = await fetch("/api/local-costmap", {
+            signal: request.signal,
+          });
+          if (!res.ok) throw Error();
+          const grid = await res.json();
+          if (request !== costRequest || !canOverlay()) return;
+          costLayer = { ...costCanvas(grid), time: performance.now() };
+        } catch {
+          if (request === costRequest) costLayer = null;
+        } finally {
+          clearTimeout(timer);
+          if (request === costRequest) {
+            costRequest = null;
+            nextCost = performance.now() + 320;
+            draw();
+          }
+        }
+      }
+      costs.onchange = () => {
+        try {
+          localStorage.setItem("tb.localCosts", costs.checked ? "on" : "off");
+        } catch {}
+        clearCosts();
+        refreshCosts();
+        draw();
+      };
+      function drawCosts(at, k) {
+        const show =
+          canOverlay() &&
+          costLayer &&
+          performance.now() - costLayer.time < 1800;
+        $("costKey").hidden = !show;
+        $("costStatus").hidden = !costs.checked || !!show;
+        $("costStatus").textContent = !canOverlay()
+          ? "Слой приостановлен"
+          : costRequest
+            ? "Получаю данные Nav2…"
+            : "Нет данных Nav2";
+        if (!show) return;
+        // The rolling grid is in odom. Apply map ← base ← odom to its origin.
+        const { origin, canvas, width, height } = costLayer,
+          [x, y, yaw] = state.pose,
+          [u, v, heading] = state.odom,
+          a = yaw - heading,
+          c = Math.cos(a),
+          s = Math.sin(a),
+          tx = origin[0] - u,
+          ty = origin[1] - v;
+        ctx.save();
+        ctx.translate(...at([x + c * tx - s * ty, y + s * tx + c * ty]));
+        ctx.rotate(-a - origin[2]);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(canvas, 0, -height * k, width * k, height * k);
+        ctx.strokeStyle = "#ffca777d";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(0, -height * k, width * k, height * k);
+        ctx.restore();
+      }
+      function draw() {
+        const { w, h, k, ox, oy } = size(),
+          d = window.devicePixelRatio || 1;
+        if (!w || !h) return;
+        map.width = w * d;
+        map.height = h * d;
+        ctx.scale(d, d);
+        const g = state?.map;
+        const at = ([x, y]) => [ox + x * k, oy - y * k];
+        ctx.font = "600 13px system-ui";
+        const outline = gesture?.translated ?? draft;
+        positionGo(at, w, h);
+        positionStation(at, w, h);
+        positionDeletes(at, w, h, outline);
+        ctx.fillStyle = "#263a45";
+        for (let x = ox % 22; x < w; x += 22)
+          for (let y = oy % 22; y < h; y += 22) ctx.fillRect(x, y, 1.5, 1.5);
+        if (!g) {
+          ctx.fillStyle = "#a5b6c3";
+          ctx.textAlign = "center";
+          ctx.fillText("Ожидание первого скана", w / 2, h / 2);
+          return;
+        }
+        if (image) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            image,
+            ...at([g.origin[0], g.origin[1] + g.h * g.r]),
+            g.w * g.r * k,
+            g.h * g.r * k,
+          );
+        }
+        drawCosts(at, k);
+        function line(pts, color, closed = false) {
+          if (!pts.length) return;
+          ctx.beginPath();
+          for (const p of pts) ctx.lineTo(...at(p));
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = color;
+          if (closed) {
+            ctx.closePath();
+            ctx.fillStyle = color + "3a";
+            ctx.fill();
+          }
+          ctx.stroke();
+        }
+        function dot(p, color, r = 5) {
+          ctx.beginPath();
+          ctx.arc(...at(p), r, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+        function marker(p, color, a) {
+          const [x, y] = at(p);
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(-a);
+          ctx.fillStyle = color;
+          ctx.strokeStyle = "#10171d";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(14, 0);
+          ctx.lineTo(-8, -9);
+          ctx.lineTo(-5, 0);
+          ctx.lineTo(-8, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (state.contacts?.length) {
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          for (const polygon of state.contacts) line(polygon, "#ffb762", true);
+          ctx.restore();
+        }
+        for (const patch of state.avoid || []) {
+          const [x, y] = at(patch),
+            half = Math.max(5, Math.ceil(0.1 / g.r) * g.r * k);
+          ctx.save();
+          ctx.fillStyle = "#ffb76245";
+          ctx.strokeStyle = "#ffb762";
+          ctx.setLineDash([4, 3]);
+          ctx.fillRect(x - half, y - half, half * 2, half * 2);
+          ctx.strokeRect(x - half, y - half, half * 2, half * 2);
+          ctx.restore();
+        }
+        for (const [i, item] of state.items.entries()) {
+          const pts =
+              editing?.index === i && areaDraft() ? outline : item.points,
+            c =
+              {
+                wall: "#ff727a",
+                zone: "#ff727a",
+                carpet: "#ffd18b",
+                room: "#6699ee",
+              }[item.kind] || "#b7a0ff";
+          if (pts.length > 1) line(pts, c, item.kind !== "wall");
+          else dot(pts, c);
+          const [x, y] = at(midpoint(pts));
+          ctx.textAlign = "center";
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "#16202b";
+          ctx.strokeText(item.name, x, y - 9);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(item.name, x, y - 9);
+        }
+        const candidate = aligning ? gesture?.target || selected : null;
+        const p = state.pose;
+        const scanPose = candidate ? [...candidate.p, candidate.yaw] : p;
+        if (scanPose && freshScan()) {
+          const [x, y, a] = scanPose,
+            c = Math.cos(a),
+            s = Math.sin(a);
+          for (const [u, v] of state.scan) {
+            const q = [x + c * u - s * v, y + s * u + c * v];
+            if (candidate) dot(q, "#08191cb0", 3.1);
+            dot(q, "#82e8c5", candidate ? 2.1 : 1.45);
+          }
+        }
+        if (p && !candidate) {
+          if (routeTarget?.route && tab === "ride" && state.mode === "idle") {
+            ctx.save();
+            ctx.setLineDash([7, 5]);
+            line(routeTarget.route, "#c6b5ff");
+            ctx.restore();
+          }
+          line(state.plan, "#80e7c4");
+          marker(p, "#fff", p[2]);
+        }
+        const preview = gesture?.target;
+        const editingPoint = tab === "edit" && single();
+        if (tab === "edit" && !editingPoint) {
+          line(outline, "#ffb762", $("kind").value !== "wall");
+          for (const pt of outline) dot(pt, "#ffb762", 4);
+        } else {
+          const target =
+            preview ||
+            (editingPoint
+              ? draft.length && { p: draft[0], yaw: draftYaw }
+              : state.goal
+                ? { p: state.goal, yaw: state.goal[2] ?? 0 }
+                : selected);
+          if (target) {
+            const color = editingPoint ? "#ffb762" : "#b7a0ff";
+            if (preview) {
+              const [x, y] = at(target.p);
+              ctx.save();
+              ctx.translate(x, y);
+              ctx.rotate(-target.yaw);
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(0, 0, 19, 0, Math.PI * 2);
+              ctx.fillStyle = color + "30";
+              ctx.fill();
+              ctx.stroke();
+              if (gesture.distance > 25) {
+                ctx.setLineDash([6, 5]);
+                ctx.beginPath();
+                ctx.moveTo(20, 0);
+                ctx.lineTo(gesture.distance, 0);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+            marker(target.p, color, target.yaw);
+          }
+        }
+        $("legend").textContent =
+          (g.w * g.r).toFixed(1) + " × " + (g.h * g.r).toFixed(1) + " м";
+      }
+      function setPanMode(on) {
+        panMode = on;
+        map.classList.remove("overArea");
+        $("panMap").setAttribute("aria-pressed", String(on));
+        map.classList.toggle("movable", on);
+      }
+      $("panMap").onclick = () => {
+        if (gesture) return;
+        setPanMode(!panMode);
+        render();
+      };
+      function zoom(factor, event) {
+        if (gesture || !state?.map || !(factor > 0)) return;
+        const next = Math.max(0.6, Math.min(10, scale * factor));
+        if (next === scale) return;
+        const rect = map.getBoundingClientRect();
+        // Keep the map point below the cursor fixed, even after panning
+        // or clamping the requested zoom. All offsets are in CSS pixels.
+        const x = event ? event.clientX - rect.left - map.clientWidth / 2 : 0;
+        const y = event ? event.clientY - rect.top - map.clientHeight / 2 : 0;
+        const ratio = next / scale;
+        dx = x + (dx - x) * ratio;
+        dy = y + (dy - y) * ratio;
+        scale = next;
+        draw();
+      }
+      $("plus").onclick = () => zoom(1.3);
+      $("minus").onclick = () => zoom(1 / 1.3);
+      $("fit").onclick = () => {
+        if (gesture) return;
+        scale = 1;
+        dx = dy = 0;
+        draw();
+      };
+      const scene = $("scene");
+      scene.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          // Trackpad pinches arrive as small Ctrl+wheel deltas in Chromium.
+          const unit =
+            e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? map.clientHeight : 1;
+          const step = -e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0012);
+          zoom(Math.exp(Math.max(-0.25, Math.min(0.25, step))), e);
+        },
+        { passive: false },
+      );
+      // Safari reports cumulative pinch scale instead of wheel deltas.
+      let pinchScale = 1;
+      scene.addEventListener("gesturestart", (e) => {
+        e.preventDefault();
+        pinchScale = e.scale;
+      });
+      scene.addEventListener("gesturechange", (e) => {
+        e.preventDefault();
+        zoom(e.scale / pinchScale, e);
+        pinchScale = e.scale;
+      });
+      function mapPoint(e) {
+        const { k, ox, oy } = size(),
+          rect = map.getBoundingClientRect();
+        return [
+          (e.clientX - rect.left - ox) / k,
+          (oy - e.clientY + rect.top) / k,
+        ];
+      }
+      function draftHit([x, y], k) {
+        let vertex = -1,
+          best = 16;
+        // Test in map coordinates so zoom, panning and pixel density don't affect containment.
+        let inside = false;
+        for (let i = 0, j = draft.length - 1; i < draft.length; j = i++) {
+          const [ax, ay] = draft[i],
+            [bx, by] = draft[j];
+          const distance = k * Math.hypot(ax - x, ay - y);
+          if (distance < best) {
+            best = distance;
+            vertex = i;
+          }
+          const crosses = ay > y !== by > y;
+          if (crosses && x < ax + ((bx - ax) * (y - ay)) / (by - ay))
+            inside = !inside;
+        }
+        // Preserve a grab area even when zoomed-out vertex hit zones overlap.
+        if (inside && areaDraft() && best > 5) {
+          const center = midpoint(draft);
+          if (vertex < 0 || k * Math.hypot(center[0] - x, center[1] - y) < best)
+            return { vertex: -1, area: true };
+        }
+        return { vertex, area: false };
+      }
+      map.onpointerdown = (e) => {
+        if (
+          !state?.map ||
+          gesture ||
+          !e.isPrimary ||
+          ![0, 1].includes(e.button)
+        )
+          return;
+        e.preventDefault();
+        map.setPointerCapture(e.pointerId);
+        const point = mapPoint(e);
+        const g = (gesture = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          dx,
+          dy,
+          point,
+          distance: 0,
+          vertex: -1,
+          panOnly: !!restart || panMode || e.button === 1 || e.shiftKey,
+        });
+        if (g.panOnly) return;
+        if (tab === "ride" || (tab === "edit" && single())) {
+          // Keep the anchor in map coordinates, even as fresh scans arrive.
+          if (
+            tab === "ride" &&
+            canSetPose(state) &&
+            (state.locating || state.scan_mismatch) &&
+            state.mode === "idle"
+          )
+            aligning = true;
+          if (aligning) clearFit();
+          g.movePose =
+            aligning &&
+            selected &&
+            Math.hypot(point[0] - selected.p[0], point[1] - selected.p[1]) *
+              size().k <
+              18;
+          g.target = {
+            p: g.movePose ? [...selected.p] : point,
+            yaw:
+              tab === "edit"
+                ? draftYaw
+                : (selected?.yaw ?? (aligning ? state.pose?.[2] : 0) ?? 0),
+          };
+          render();
+        } else if (tab === "edit") {
+          const { k } = size();
+          const hit = draftHit(point, k);
+          g.vertex = hit.vertex;
+          if (hit.area) {
+            g.areaScale = k;
+            map.classList.add("overArea");
+          }
+        }
+      };
+      function moveGesture(e, g) {
+        const x = e.clientX - g.x,
+          y = e.clientY - g.y;
+        g.distance = Math.hypot(x, y);
+        if (g.target) {
+          // Screen Y increases downwards, map Y upwards. Ignore tap jitter.
+          if (g.movePose) {
+            const { k } = size();
+            g.target.p = [selected.p[0] + x / k, selected.p[1] - y / k];
+          } else if (g.distance >= 6) g.target.yaw = Math.atan2(-y, x);
+        } else if (g.vertex >= 0) {
+          draft[g.vertex] = mapPoint(e);
+        } else if (g.areaScale) {
+          // Translate the original vertices by the same delta. Commit only on release.
+          if (g.distance > 4 || g.translated)
+            g.translated = draft.map(([u, v]) => [
+              u + x / g.areaScale,
+              v - y / g.areaScale,
+            ]);
+        } else if (g.panOnly || g.distance > 5 || g.moved) {
+          g.moved = true;
+          dx = g.dx + x;
+          dy = g.dy + y;
+        }
+      }
+      map.onpointerleave = () => {
+        if (!gesture) map.classList.remove("overArea");
+      };
+      map.onpointermove = (e) => {
+        if (!gesture) {
+          const over =
+            state?.map &&
+            areaDraft() &&
+            !panMode &&
+            !e.shiftKey &&
+            draftHit(mapPoint(e), size().k).area;
+          map.classList.toggle("overArea", !!over);
+          return;
+        }
+        if (gesture.id !== e.pointerId) return;
+        moveGesture(e, gesture);
+        draw();
+      };
+      function cancelGesture() {
+        if (!gesture) return;
+        gesture = null;
+        map.classList.remove("overArea");
+        render();
+      }
+      map.onpointercancel = map.onlostpointercapture = (e) => {
+        if (gesture?.id === e.pointerId) cancelGesture();
+      };
+      window.addEventListener("blur", cancelGesture);
+      map.onpointerup = (e) => {
+        const g = gesture;
+        if (g?.id !== e.pointerId) return;
+        if (!state?.map) return cancelGesture();
+        moveGesture(e, g);
+        gesture = null;
+        if (g.target) {
+          if (tab === "edit") {
+            draft = [g.point];
+            draftYaw = g.target.yaw;
+          } else {
+            selected = g.target;
+            if (!aligning && g.distance >= 6) clearRoute();
+            if (aligning) fitScan(g.distance >= 6);
+          }
+        } else if (g.translated) {
+          draft = g.translated;
+        } else if (
+          !g.moved &&
+          g.vertex < 0 &&
+          !g.panOnly &&
+          !(g.areaScale && editing)
+        ) {
+          if (tab === "edit") draft.push(g.point);
+          else {
+            selected = { p: g.point, yaw: selected?.yaw ?? 0 };
+            return openTab("ride");
+          }
+        }
+        render();
+      };
+      const button = (txt, fn) => {
+        const b = document.createElement("button");
+        b.textContent = txt;
+        b.onclick = fn;
+        return b;
+      };
+      async function edit(items, removed = null) {
+        const ok = await run({ op: "edit", items });
+        if (ok) {
+          if (state) state.items = items;
+          if (removed === null || editing?.index === removed) clearEditor();
+          else if (editing && editing.index > removed) editing.index--;
+          selected = null;
+          render();
+        }
+      }
+      $("cancelEdit").onclick = () => {
+        clearEditor();
+        render();
+      };
+      $("kind").onchange = () => {
+        if (single()) draft = draft.slice(0, 1);
+        render();
+      };
+      $("undo").onclick = () => {
+        draft.pop();
+        render();
+      };
+      $("here").onclick = () => {
+        if (state.pose) {
+          draft = [state.pose.slice(0, 2)];
+          draftYaw = state.pose[2];
+          render();
+        }
+      };
+      $("add").onclick = () => {
+        if (!state) return;
+        const item = {
+          name: $("name").value,
+          points: draft,
+          kind: $("kind").value,
+          yaw: draftYaw,
+        };
+        if (editing === null) return edit([...state.items, item]);
+        if (JSON.stringify(state.items[editing.index]) !== editing.original)
+          return notify("Объект изменился. Откройте его заново");
+        edit(state.items.map((o, i) => (i === editing.index ? item : o)));
+      };
+      $("rooms").onclick = async () => {
+        const r = await run({ op: "rooms" });
+        if (!r?.rooms.length) return notify("Нет крупных свободных участков");
+        if (confirm("Добавить предложенные комнаты (" + r.rooms.length + ")?"))
+          edit([...state.items, ...r.rooms]);
+      };
+      function paintRestart() {
+        const { button, progress, stage, operation } = restart;
+        button.classList.add("navProgress");
+        button.setAttribute("aria-busy", "true");
+        button.style.setProperty("--done", progress / 100);
+        button.textContent =
+          (operation === "load" ? "Загрузка" : "Сброс карты") +
+          " · " +
+          progress +
+          "%";
+        button.title = stage;
+        $("mode").textContent = "Навигация запускается";
+        $("feedback").textContent = stage + "…";
+        $("mapTitle").textContent = stage + "…";
+        $("speed").textContent = "—";
+        $("batteryStats").textContent = $("amps").textContent = "—";
+        $("connection").textContent = "● На связи";
+        $("connection").className = "green";
+        $("power").textContent = "—";
+        $("power").title = "";
+        $("charging").hidden = true;
+        renderLight(state.light);
+        draw();
+      }
+      function beginRestart(info, source) {
+        clearCosts();
+        if (!restart) {
+          $("mapDialog").close();
+          release();
+          clearRoute();
+          clearFit();
+          clearEditor();
+          aligning = false;
+          selected = gesture = null;
+          $("go").hidden = $("poseHelp").hidden = $("cancelPose").hidden = true;
+          $("app").hidden = $("foot").hidden = false;
+          $("login").hidden = true;
+          const operation = info.operation || "reset";
+          libraryRequest++;
+          const button =
+            source ||
+            (operation === "load"
+              ? Array.from(document.querySelectorAll(".loadMap")).find(
+                  (b) => b.dataset.id === info.map_id,
+                ) || $("mapsToggle")
+              : $("resetMap"));
+          const disabled = new Map();
+          for (const el of document.querySelectorAll(
+            "#ride button, #edit button, #edit input, #edit select",
+          )) {
+            disabled.set(el, el.disabled);
+            el.disabled = true;
+          }
+          restart = {
+            button,
+            operation,
+            disabled,
+            progress: 5,
+            stage: "Подготовка",
+            label: button.textContent,
+            title: button.title,
+          };
+          $("pad").setAttribute("aria-disabled", "true");
+          $("places").hidden = true;
+          // The last map remains available for zoom and pan. Drop stale live overlays.
+          state = {
+            map: state?.map,
+            items: state?.items || [],
+            plan: [],
+            light: state?.light || {},
+            sounds: state?.sounds,
+            auto_shutdown: state?.auto_shutdown,
+          };
+        }
+        restart.progress = Math.max(restart.progress, info.progress || 0);
+        restart.stage = info.stage || restart.stage;
+        if (info.light) state.light = info.light;
+        if (info.sounds != null) state.sounds = info.sounds;
+        if (info.auto_shutdown != null)
+          state.auto_shutdown = info.auto_shutdown;
+        paintRestart();
+      }
+      function endRestart() {
+        if (!restart) return;
+        const { button, disabled, label, title } = restart;
+        for (const [el, previous] of disabled) el.disabled = previous;
+        button.classList.remove("navProgress");
+        button.removeAttribute("aria-busy");
+        button.style.removeProperty("--done");
+        button.textContent = label;
+        button.title = title;
+        $("pad").removeAttribute("aria-disabled");
+        restart = null;
+      }
+      async function changeMap(command, button) {
+        if (restart) return;
+        const previous = state;
+        beginRestart({ operation: command.op }, button);
+        const pending = restart;
+        pending.posting = true;
+        const result = await run(command);
+        if (restart !== pending) return;
+        pending.posting = false;
+        if (!result && pending.progress === 5) {
+          endRestart();
+          state = previous;
+          render();
+        }
+      }
+      $("resetMap").onclick = async () => {
+        if (
+          !state ||
+          !confirm(
+            "Начать новую карту с текущего места? Текущий черновик будет сброшен. Сохранённые карты останутся в разделе «Мои карты». Робот останется на месте.",
+          )
+        )
+          return;
+        await changeMap(
+          { op: "reset", confirm: true, session: state.map_session },
+          $("resetMap"),
+        );
+      };
+      let libraryRequest = 0,
+        naming = null;
+      function closeLibrary() {
+        libraryRequest++;
+        $("libraryList").hidden = true;
+        $("mapsToggle").setAttribute("aria-expanded", "false");
+      }
+      function nameMap(item = null, automatic = false) {
+        if (!state || state.mode !== "idle") return;
+        naming = { id: item?.id, session: state.map_session };
+        $("mapHeading").textContent = automatic
+          ? "Карта сохранена"
+          : item
+            ? "Переименовать карту"
+            : "Сохранить карту";
+        $("mapName").value =
+          item?.name ??
+          "Карта " +
+            new Date()
+              .toLocaleString("ru-RU", {
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false,
+              })
+              .replace(",", "");
+        $("mapError").hidden = true;
+        $("cancelMap").textContent = automatic ? "Оставить" : "Отмена";
+        $("mapDialog").showModal();
+        $("mapName").select();
+      }
+      $("save").onclick = () => nameMap();
+      $("cancelMap").onclick = () => $("mapDialog").close();
+      $("mapForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $("mapName").value.trim();
+        if ($("submitMap").disabled) return;
+        $("submitMap").disabled = true;
+        try {
+          if (!name) throw Error("Введите название карты");
+          const result = await post(
+            naming.id
+              ? { op: "rename_map", id: naming.id, name }
+              : { op: "save", session: naming.session, name },
+          );
+          $("mapDialog").close();
+          if (
+            state &&
+            result?.id &&
+            (!naming.id || state.saved_map?.id === result.id)
+          )
+            state.saved_map = result;
+          notify(naming.id ? "Название изменено" : "Карта сохранена");
+          if (!$("libraryList").hidden) showLibrary();
+        } catch (error) {
+          $("mapError").textContent = error.message;
+          $("mapError").hidden = false;
+        } finally {
+          $("submitMap").disabled = false;
+        }
+      };
+      async function loadMap(item, session, button) {
+        if (!state || session !== state.map_session || $("resetMap").disabled)
+          return;
+        const warning = state.mapping
+          ? " Несохранённые изменения черновика будут потеряны."
+          : "";
+        if (
+          !confirm(
+            "Загрузить карту «" +
+              item.name +
+              "»?" +
+              warning +
+              " Навигация перезапустится, робот останется на месте и определит своё положение.",
+          )
+        )
+          return;
+        await changeMap(
+          { op: "load", id: item.id, confirm: true, session },
+          button,
+        );
+      }
+      function mapCard(item, current, session) {
+        const row = document.createElement("article");
+        row.className = "mapCard" + (current ? " active" : "");
+        const img = document.createElement("img");
+        img.alt = "План карты";
+        img.loading = "lazy";
+        img.src = "/api/maps/" + encodeURIComponent(item.id) + "/preview.png";
+        const text = document.createElement("div"),
+          name = document.createElement("strong"),
+          info = document.createElement("small");
+        name.textContent = item.name;
+        const loaded = current && !state.mapping;
+        info.textContent = loaded
+          ? "Загружена"
+          : current
+            ? "Последнее сохранение"
+            : new Date(item.created * 1000).toLocaleString("ru-RU");
+        if (current) info.className = "green";
+        text.append(name, info);
+        const buttons = document.createElement("div");
+        buttons.className = "row";
+        if (!loaded) {
+          const load = document.createElement("button");
+          load.textContent = "Загрузить";
+          load.className = "loadMap";
+          load.disabled = $("resetMap").disabled;
+          load.dataset.id = item.id;
+          load.onclick = () => loadMap(item, session, load);
+          buttons.append(load);
+        }
+        const rename = document.createElement("button");
+        rename.className = "rename";
+        rename.title = "Переименовать";
+        rename.setAttribute("aria-label", "Переименовать карту " + item.name);
+        rename.innerHTML =
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>';
+        rename.onclick = () => nameMap(item);
+        rename.disabled = state.mode !== "idle";
+        buttons.append(rename);
+        const remove = document.createElement("button");
+        remove.className = "deleteMap red";
+        remove.title = current
+          ? "Сначала загрузите другую карту или сбросьте текущую"
+          : "Удалить карту";
+        remove.setAttribute("aria-label", "Удалить карту " + item.name);
+        remove.innerHTML =
+          '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+        remove.disabled = current;
+        remove.onclick = async () => {
+          if (
+            current ||
+            !confirm(
+              "Удалить карту «" +
+                item.name +
+                "» вместе с разметкой? Отменить удаление нельзя.",
+            )
+          )
+            return;
+          remove.disabled = true;
+          const deleted = await run({
+            op: "delete_map",
+            id: item.id,
+            confirm: true,
+          });
+          if (
+            deleted &&
+            !$("libraryList").hidden &&
+            session === state?.map_session
+          )
+            await showLibrary();
+          else remove.disabled = false;
+        };
+        buttons.append(remove);
+        row.append(img, text, buttons);
+        return row;
+      }
+      async function showLibrary() {
+        if (!state) return;
+        const box = $("libraryList"),
+          session = state.map_session,
+          request = ++libraryRequest;
+        $("mapsToggle").setAttribute("aria-expanded", "true");
+        box.hidden = false;
+        box.textContent = "Загружаю карты…";
+        try {
+          const r = await fetch("/api/maps", {
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (
+            request !== libraryRequest ||
+            !state ||
+            session !== state.map_session
+          )
+            return;
+          if (!data.maps.length) {
+            box.textContent = "Пока нет сохранённых карт";
+            return;
+          }
+          box.replaceChildren(
+            ...data.maps.map((item) =>
+              mapCard(item, item.id === data.current, session),
+            ),
+          );
+        } catch {
+          if (request === libraryRequest)
+            box.textContent =
+              "Не удалось загрузить карты. Откройте список ещё раз.";
+        }
+      }
+      $("mapsToggle").onclick = () =>
+        $("libraryList").hidden ? showLibrary() : closeLibrary();
+      $("reserve").onclick = () => {
+        if (
+          state &&
+          (state.armed ||
+            confirm(
+              "При напряжении до 14,4 В в течение 8 секунд робот сам поедет к точке перед доком, даже из ожидания. Поставить на зарядку нужно вручную. СТОП отменит автовозврат.",
+            ))
+        )
+          run({ op: "reserve", armed: !state.armed });
+      };
+      $("go").onclick = async () => {
+        if (
+          !state ||
+          !selected ||
+          sending ||
+          $("go").disabled ||
+          $("go").hidden
+        )
+          return;
+        sending = true;
+        $("go").disabled = true;
+        const target = selected;
+        const ok = await run({ op: "go", p: target.p, yaw: target.yaw });
+        if (ok && selected === target) selected = null;
+        sending = false;
+        render();
+      };
+      function canSetPose(s) {
+        return (
+          !s.mapping ||
+          !!(s.scan_mismatch && s.draft_id && s.map && !s.resuming)
+        );
+      }
+      function freshScan() {
+        return (
+          state?.scan_age != null &&
+          state.scan_age <= 0.45 &&
+          state.scan?.length > 0
+        );
+      }
+      function clearFit() {
+        fitRequest?.abort();
+        fitRequest = null;
+        fitOriginal = null;
+        fitMessage = "";
+      }
+      async function fitScan(directed) {
+        clearFit();
+        if (
+          !aligning ||
+          !selected ||
+          !$("autoFit").checked ||
+          !freshScan() ||
+          !state.map_session ||
+          state.mode !== "idle" ||
+          state.speed.some(Boolean) ||
+          state.cmd?.some(Boolean)
+        )
+          return;
+        const request = (fitRequest = new AbortController()),
+          target = selected,
+          session = state.map_session;
+        const params = new URLSearchParams({
+          x: target.p[0],
+          y: target.p[1],
+          session,
+        });
+        if (directed) params.set("yaw", target.yaw);
+        const timeout = setTimeout(() => request.abort(), 5000);
+        try {
+          const r = await fetch("/api/align?" + params, {
+            signal: request.signal,
+          });
+          const result = await r.json();
+          if (
+            fitRequest !== request ||
+            selected !== target ||
+            !aligning ||
+            state?.map_session !== session
+          )
+            return;
+          if (!r.ok)
+            throw Error(
+              typeof result.detail === "string"
+                ? result.detail
+                : "Нет совпадения",
+            );
+          if (
+            result.session !== session ||
+            !freshScan() ||
+            !Array.isArray(result.pose) ||
+            result.pose.length !== 3 ||
+            !result.pose.every(Number.isFinite)
+          )
+            return;
+          const [x, y, yaw] = result.pose;
+          fitOriginal = target;
+          selected = { p: [x, y], yaw };
+          const cm = Math.round(
+            100 * Math.hypot(x - target.p[0], y - target.p[1]),
+          );
+          const angle = Math.round(
+            (Math.abs(
+              Math.atan2(
+                Math.sin(yaw - target.yaw),
+                Math.cos(yaw - target.yaw),
+              ),
+            ) *
+              180) /
+              Math.PI,
+          );
+          fitMessage =
+            "Скан совмещён · сдвиг " +
+            cm +
+            " см · поворот " +
+            angle +
+            "°. Проверьте совпадение со стенами.";
+        } catch (e) {
+          if (fitRequest === request)
+            fitMessage =
+              e.name === "Error"
+                ? e.message
+                : "Не удалось уточнить позицию. Оставлена ваша отметка.";
+        } finally {
+          clearTimeout(timeout);
+          if (fitRequest === request) {
+            fitRequest = null;
+            render();
+          }
+        }
+      }
+      $("autoFit").onchange = () => {
+        if ($("autoFit").checked) fitScan(true);
+        else clearFit();
+        render();
+      };
+      $("undoFit").onclick = () => {
+        if (!fitOriginal) return;
+        selected = fitOriginal;
+        $("autoFit").checked = false;
+        clearFit();
+        render();
+      };
+      function cancelPose() {
+        clearFit();
+        aligning = false;
+        gesture = selected = null;
+        render();
+      }
+      $("cancelPose").onclick = cancelPose;
+      function nudgePose(degrees) {
+        if (!aligning || !selected || gesture) return;
+        clearFit();
+        selected.yaw = Math.atan2(
+          Math.sin(selected.yaw + (degrees * Math.PI) / 180),
+          Math.cos(selected.yaw + (degrees * Math.PI) / 180),
+        );
+        render();
+      }
+      $("turnCCW").onclick = () => nudgePose(1);
+      $("turnCW").onclick = () => nudgePose(-1);
+      $("initial").onclick = async () => {
+        if (!state || state.mode !== "idle" || !canSetPose(state) || gesture)
+          return;
+        if (!aligning) {
+          aligning = true;
+          setPanMode(false);
+          clearRoute();
+          if (selected) fitScan(true);
+          else if (state.pose)
+            selected = { p: state.pose.slice(0, 2), yaw: state.pose[2] };
+          render();
+          return;
+        }
+        if (!selected || !freshScan() || sending || fitRequest) return;
+        sending = true;
+        const target = selected;
+        render();
+        const ok = await run({
+          op: "initial",
+          p: target.p,
+          yaw: target.yaw,
+          ...(state.mapping ? { draft_id: state.draft_id } : {}),
+        });
+        sending = false;
+        if (ok && target === selected) cancelPose();
+        else render();
+      };
+      $("explore").onclick = () => {
+        if (confirm("Начать самостоятельное движение по квартире?"))
+          run({ op: "explore" });
+      };
+      $("stop").onclick = () => {
+        clearFit();
+        aligning = false;
+        release();
+        selected = null;
+        cancelGesture();
+        clearRoute();
+        render();
+        run({ op: "stop" });
+      };
+      $("find").onclick = async () => {
+        const button = $("find");
+        button.setAttribute("aria-busy", "true");
+        button.disabled = true;
+        button.querySelector("span").textContent = "Подаю сигнал…";
+        try {
+          await run({ op: "find" });
+        } finally {
+          button.querySelector("span").textContent = "Найти робота";
+          button.removeAttribute("aria-busy");
+          renderSettings();
+        }
+      };
+      async function refreshSystem() {
+        if (tab !== "log" || document.hidden || $("app").hidden) return;
+        let info = {};
+        try {
+          const response = await fetch("/api/status", {
+            signal: AbortSignal.timeout(3000),
+          });
+          if (response.ok) info = await response.json();
+        } catch {
+          /* Clear stale readings on disconnect. */
+        }
+        const fmt = (v, unit) =>
+          Number.isFinite(v) ? v.toFixed(1) + unit : "—";
+        $("cpu").textContent = fmt(info.cpu_percent, "%");
+        $("ram").textContent = fmt(info.memory_percent, "%");
+        $("temp").textContent = fmt(info.cpu_temperature_c, " °C");
+        const t = info.uptime_s;
+        $("uptime").textContent = Number.isFinite(t)
+          ? Math.floor(t / 3600) + " ч " + (Math.floor(t / 60) % 60) + " мин"
+          : "—";
+      }
+      setInterval(refreshSystem, 5000);
+      const historyDialog = $("historyDialog"),
+        batteryChart = $("batteryChart");
+      let historyData,
+        historyRequest,
+        historyTimer,
+        historyDays = 1;
+      function elapsedTime(seconds) {
+        if (!Number.isFinite(seconds)) return "—";
+        const hours = Math.floor(seconds / 3600),
+          minutes = Math.floor(seconds / 60) % 60;
+        return (
+          [hours && hours + " ч", minutes && minutes + " мин"]
+            .filter(Boolean)
+            .join(" ") || "< 1 мин"
+        );
+      }
+      function mileage(metres) {
+        const km = metres >= 1000;
+        return (
+          (km ? metres / 1000 : metres).toLocaleString("ru-RU", {
+            maximumFractionDigits: km ? 2 : 1,
+          }) + (km ? " км" : " м")
+        );
+      }
+      const historyTime = (ts, date = true, clock = true) =>
+        new Date(ts * 1000).toLocaleString("ru-RU", {
+          ...(date ? { day: "2-digit", month: "2-digit" } : {}),
+          ...(clock ? { hour: "2-digit", minute: "2-digit" } : {}),
+        });
+      function showSessions(data) {
+        $("totalUptime").textContent = elapsedTime(data.total_uptime_s);
+        $("totalDistance").textContent = mileage(data.distance_m);
+        $("trackingSince").textContent = data.since
+          ? "Пробег считаем с " +
+            new Date(data.since * 1000).toLocaleString("ru-RU", {
+              dateStyle: "short",
+              timeStyle: "short",
+            }) +
+            ". Время первого запуска учтено целиком."
+          : "Собираем данные о работе робота.";
+        $("sessionList").replaceChildren(
+          ...data.sessions.map((session, i) => {
+            const row = document.createElement("li");
+            row.className = "sessionRow";
+            const start = document.createElement("span");
+            start.textContent = historyTime(session.started_at);
+            if (!i) {
+              const current = document.createElement("small");
+              current.className = "green";
+              current.textContent = "Сейчас";
+              start.append(current);
+            }
+            row.append(start);
+            for (const text of [
+              elapsedTime(session.uptime_s),
+              mileage(session.distance_m),
+            ]) {
+              const cell = document.createElement("span");
+              cell.textContent = text;
+              row.append(cell);
+            }
+            return row;
+          }),
+        );
+      }
+      function renderBatteryChart() {
+        if (!historyData || !historyDialog.open || $("batteryHistory").hidden)
+          return;
+        const { now, samples, breaks = [] } = historyData;
+        const cutoff = now - historyDays * 86400;
+        const first = samples.findIndex((p) => p[0] >= cutoff);
+        const points = first < 0 ? [] : samples.slice(first);
+        const gaps = new Set(breaks);
+        const W = batteryChart.clientWidth,
+          H = batteryChart.clientHeight;
+        if (!W || !H) return;
+        const right = W - 42,
+          bottom = H - 28,
+          top = 10,
+          left = 6;
+        const start = Math.max(
+          cutoff,
+          Math.min(points[0]?.[0] ?? cutoff, now - 600),
+        );
+        const x = (t) => left + ((right - left) * (t - start)) / (now - start),
+          y = (p) => bottom - (p * (bottom - top)) / 100;
+        const fmt = (n) => n.toFixed(1),
+          pos = (p) => fmt(x(p[0])) + " " + fmt(y(p[1]));
+        const color = (charging) => (charging ? "#80e7c4" : "#ffcf66");
+        const parts = [];
+        for (const [id, c] of [
+          ["discharge", color(false)],
+          ["charge", color(true)],
+        ]) {
+          parts.push(`<linearGradient id="${id}" x2="0" y2="1">
+            <stop stop-color="${c}" stop-opacity=".24"/>
+            <stop offset="1" stop-color="${c}" stop-opacity=".02"/>
+          </linearGradient>`);
+        }
+        for (const level of [0, 50, 100]) {
+          parts.push(`<path d="M${left} ${y(level)}H${right}" stroke="#354753"/>
+            <text x="${W - 1}" y="${y(level) + 4}" text-anchor="end">${level}%</text>`);
+        }
+        const days = (now - start) / 86400;
+        const ticks = W < 380 || (days > 1 && days < 4) ? 2 : 4;
+        for (let i = 0; i <= ticks; i++) {
+          const ts = start + ((now - start) * i) / ticks;
+          const label = historyTime(ts, days > 1, days <= 1);
+          const align = i === 0 ? "start" : i === ticks ? "end" : "middle";
+          parts.push(
+            `<text x="${x(ts)}" y="${H - 4}" text-anchor="${align}">${label}</text>`,
+          );
+        }
+        // Split at boots, telemetry gaps and charge transitions. Never fill gaps.
+        for (let i = 0; i < points.length; ) {
+          let j = i;
+          const charging = points[i][3];
+          while (
+            j + 1 < points.length &&
+            !gaps.has(first + j + 1) &&
+            points[j][3] === charging
+          )
+            j++;
+          if (j > i) {
+            const line =
+              "M" +
+              points
+                .slice(i, j + 1)
+                .map(pos)
+                .join("L");
+            const fill = charging ? "charge" : "discharge";
+            parts.push(`<path d="${line}V${bottom}H${fmt(x(points[i][0]))}Z" fill="url(#${fill})"/>
+              <path d="${line}" fill="none" stroke="${color(charging)}" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/>`);
+          }
+          if (i === j || j === points.length - 1)
+            parts.push(
+              `<circle cx="${x(points[j][0])}" cy="${y(points[j][1])}" r="4" fill="${color(points[j][3])}"/>`,
+            );
+          i = j > i && points[j][3] !== charging ? j : j + 1;
+        }
+        if (!points.length)
+          parts.push(
+            `<text x="${right / 2}" y="${y(50) - 12}" text-anchor="middle">Нет замеров за период</text>`,
+          );
+        parts.push(`<g id="historyCursor" visibility="hidden">
+          <path d="M0 ${top}V${bottom}" stroke="currentColor" stroke-dasharray="3 4"/>
+          <circle r="4" fill="currentColor"/></g>`);
+        batteryChart.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+        batteryChart.innerHTML = parts.join("");
+        const cursor = $("historyCursor");
+        let index = points.length - 1;
+        function inspect(i) {
+          const p = points[i];
+          $("historyKey").hidden = !!p;
+          $("historyPoint").hidden = !p;
+          cursor.setAttribute("visibility", p ? "visible" : "hidden");
+          if (!p) return;
+          index = i;
+          cursor.setAttribute("transform", "translate(" + x(p[0]) + " 0)");
+          cursor.querySelector("circle").setAttribute("cy", y(p[1]));
+          $("historyPoint").textContent =
+            historyTime(p[0]) +
+            " · " +
+            p[1] +
+            "% · " +
+            p[2].toFixed(2) +
+            " В" +
+            (p[3] ? " ⚡" : "");
+        }
+        inspect(-1);
+        function pointAt(e) {
+          if (!points.length) return;
+          const px = e.clientX - batteryChart.getBoundingClientRect().left;
+          let lo = 0,
+            hi = points.length - 1;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (x(points[mid][0]) < px) lo = mid + 1;
+            else hi = mid;
+          }
+          if (lo && px - x(points[lo - 1][0]) < x(points[lo][0]) - px) lo--;
+          inspect(lo);
+        }
+        batteryChart.onpointerdown = batteryChart.onpointermove = pointAt;
+        batteryChart.onpointerleave = (e) => {
+          if (e.pointerType === "mouse") inspect(-1);
+        };
+        batteryChart.onblur = () => inspect(-1);
+        batteryChart.onkeydown = (e) => {
+          if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+          e.preventDefault();
+          inspect(
+            Math.max(
+              0,
+              Math.min(
+                points.length - 1,
+                index + (e.key === "ArrowLeft" ? -1 : 1),
+              ),
+            ),
+          );
+        };
+      }
+      new ResizeObserver(renderBatteryChart).observe(batteryChart);
+      for (const button of $("historyRange").children)
+        button.onclick = () => {
+          historyDays = Number(button.dataset.days);
+          for (const b of $("historyRange").children)
+            b.setAttribute("aria-pressed", String(b === button));
+          renderBatteryChart();
+        };
+      function showBatteryHistory(data) {
+        const current = data.current;
+        $("batteryLevel").textContent = current ? current[0] + "%" : "—";
+        $("batteryLevel").style.color = current?.[2]
+          ? "var(--green)"
+          : "#ffcf66";
+        $("batteryDetail").textContent = current
+          ? current[1].toFixed(2) +
+            " В · " +
+            (current[2] ? "На зарядке" : "От батареи")
+          : "Нет свежих данных";
+        const estimate = (seconds) =>
+          Number.isFinite(seconds) ? "≈ " + elapsedTime(seconds) : "—";
+        $("fullRuntime").textContent = estimate(data.full_runtime_s);
+        $("batteryTarget").textContent =
+          "До " + (data.target_percent ?? 0) + "%";
+        $("batteryRemaining").textContent = current?.[2]
+          ? "Заряжается"
+          : estimate(data.remaining_s);
+        $("runtimeNote").textContent = data.full_runtime_s
+          ? "Оценка по разряду за последние 7 дней. Время зависит от нагрузки."
+          : "Собираем данные. Прогноз появится после 15 минут работы без зарядки, когда уровень заряда снизится хотя бы на 10 процентных пунктов.";
+        renderBatteryChart();
+      }
+      function closeHistory() {
+        clearTimeout(historyTimer);
+        historyRequest?.abort();
+        historyData = null;
+        batteryChart.replaceChildren();
+        batteryChart.onpointerdown =
+          batteryChart.onpointermove =
+          batteryChart.onpointerleave =
+          batteryChart.onkeydown =
+          batteryChart.onblur =
+            null;
+      }
+      $("closeHistory").onclick = () => historyDialog.close();
+      historyDialog.onclose = () => {
+        if (!historyDialog.open) closeHistory();
+      };
+      historyDialog.onclick = (e) => {
+        if (e.target !== historyDialog) return;
+        const rect = historyDialog.getBoundingClientRect();
+        if (
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom
+        )
+          historyDialog.close();
+      };
+      async function loadHistory(kind) {
+        const controller = (historyRequest = new AbortController());
+        const timeout = setTimeout(() => controller.abort(), 6000);
+        const message = $("historyMessage");
+        try {
+          const response = await fetch("/api/history", {
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (!response.ok) throw Error();
+          const data = await response.json();
+          if (!historyDialog.open || controller !== historyRequest) return;
+          historyData = data;
+          message.hidden = true;
+          $(kind + "History").hidden = false;
+          if (kind === "battery") showBatteryHistory(data);
+          else showSessions(data);
+        } catch {
+          if (!historyDialog.open || controller !== historyRequest) return;
+          message.textContent =
+            "История временно недоступна. Повторим запрос автоматически.";
+          message.hidden = false;
+        } finally {
+          clearTimeout(timeout);
+          if (historyDialog.open && controller === historyRequest)
+            historyTimer = setTimeout(() => loadHistory(kind), 30000);
+        }
+      }
+      function openHistory(kind) {
+        if (shutdownDialog.open) return;
+        release();
+        closeQuick(false);
+        closeHistory();
+        $("historyTitle").textContent =
+          kind === "battery" ? "Аккумулятор" : "Время работы";
+        $("historyMessage").textContent = "Загружаем историю…";
+        $("historyMessage").hidden = false;
+        $("batteryHistory").hidden = $("uptimeHistory").hidden = true;
+        historyDialog.showModal();
+        loadHistory(kind);
+      }
+      $("uptimeHistoryButton").onclick = () => openHistory("uptime");
+      $("batteryHistoryButton").onclick = $("battery").onclick = () =>
+        openHistory("battery");
+
+      for (const action of ["reboot", "shutdown"]) {
+        $(action).onclick = async () => {
+          const label = $(action).textContent;
+          if (
+            !confirm(
+              label +
+                " Jetson? Робот остановится. Несохранённая карта будет потеряна.",
+            )
+          )
+            return;
+          $("shutdown").disabled = $("reboot").disabled = true;
+          try {
+            const result = await post({}, "/api/" + action);
+            if (!result.ok) throw Error("Команда питания не выполнена");
+            notify(
+              action === "reboot"
+                ? "Jetson перезагружается"
+                : "Jetson выключается",
+            );
+          } catch (e) {
+            notify(e.message);
+          } finally {
+            $("shutdown").disabled = $("reboot").disabled = false;
+          }
+        };
+      }
+
+      const gains = ["kp", "ki", "kd", "kff"].map($),
+        samples = [],
+        narrow = matchMedia("(max-width: 850px)");
+      function placePid() {
+        $("pidMobile").hidden = !narrow.matches;
+        (narrow.matches ? $("pidMobile") : $("mapColumn")).append(
+          $("pidPanel"),
+        );
+      }
+      placePid();
+      narrow.addEventListener("change", placePid);
+      for (const [i, input] of gains.entries()) {
+        input.oninput = () => {
+          input.nextElementSibling.value = Number(input.value).toFixed(
+            i < 2 ? 1 : 2,
+          );
+        };
+      }
+      $("pidReset").onclick = () => {
+        for (const input of gains) {
+          input.value = input.defaultValue;
+          input.oninput();
+        }
+      };
+      let pidSocket, pidRetry, pidAck, pidTimer, lastSample;
+      function drawPid() {
+        const canvas = $("pidGraph"),
+          w = canvas.clientWidth,
+          h = canvas.clientHeight;
+        if (!w || !h) return;
+        const now = performance.now(),
+          ratio = window.devicePixelRatio || 1;
+        while (samples.length && samples[0][0] < now - 20000) samples.shift();
+        const c = canvas.getContext("2d");
+        canvas.width = w * ratio;
+        canvas.height = h * ratio;
+        c.scale(ratio, ratio);
+        c.font = "11px system-ui";
+        c.fillStyle = "#a5b6c3";
+        const max = Math.max(
+          100,
+          ...samples.map(
+            (row) =>
+              Math.ceil(
+                Math.max(...row.slice(1).map((v) => Math.abs(v ?? 0))) / 100,
+              ) * 100,
+          ),
+        );
+        const latest = now - lastSample < 1000 ? samples.at(-1) : null;
+        const reading = (v) => (Number.isFinite(v) ? Math.round(v) : "—");
+        for (const wheel of [1, 2]) {
+          const top = ((wheel - 1) * h) / 2,
+            color = wheel === 1 ? "#80e7c4" : "#ffca84",
+            y = (v) => top + h / 4 + 8 - ((h / 4 - 24) * v) / max;
+          c.fillStyle = color;
+          c.font = "600 12px system-ui";
+          c.fillText(wheel === 1 ? "Левое" : "Правое", 9, top + 17);
+          c.fillStyle = "#d6e0e8";
+          c.textAlign = "right";
+          c.font = "12px system-ui";
+          c.fillText(
+            "Факт " +
+              reading(latest?.[wheel]) +
+              "   Уставка " +
+              reading(latest?.[wheel + 2]),
+            w - 9,
+            top + 17,
+          );
+          c.textAlign = "left";
+          c.font = "11px system-ui";
+          for (const v of [max, 0, -max]) {
+            c.fillStyle = "#a5b6c3";
+            c.fillText(String(v), 6, y(v) + 4);
+            c.fillStyle = v ? "#283944" : "#475966";
+            c.fillRect(40, y(v), w - 48, 1);
+          }
+          for (const target of [false, true]) {
+            c.beginPath();
+            c.strokeStyle = target ? "#eef5fa" : color;
+            c.lineWidth = target ? 1.5 : 2.5;
+            c.setLineDash(target ? [5, 4] : []);
+            let last = -Infinity,
+              lastY;
+            for (const row of samples) {
+              const value = row[wheel + (target ? 2 : 0)];
+              if (value == null) {
+                last = -Infinity;
+                continue;
+              }
+              const x = w - 8 - ((w - 48) * (now - row[0])) / 20000;
+              if (row[0] - last > 500) c.moveTo(x, y(value));
+              else {
+                if (target) c.lineTo(x, lastY);
+                c.lineTo(x, y(value));
+              }
+              last = row[0];
+              lastY = y(value);
+            }
+            c.stroke();
+          }
+        }
+        $("pidSource").textContent =
+          latest && latest[3] == null
+            ? "Уставка недоступна"
+            : "Уставка рассчитана по команде Jetson.";
+        $("pidApply").disabled =
+          !!pidAck ||
+          pidSocket?.readyState !== 1 ||
+          now - lastSample > 1000 ||
+          restart != null ||
+          state?.mode !== "idle" ||
+          state.speed.some(Boolean) ||
+          !!state.cmd?.some(Boolean) ||
+          !!state.updating;
+      }
+      function syncPid() {
+        clearTimeout(pidRetry);
+        clearInterval(pidTimer);
+        if (
+          tab !== "control" ||
+          !$("pidPanel").open ||
+          document.hidden ||
+          $("app").hidden
+        ) {
+          const old = pidSocket;
+          pidSocket = null;
+          old?.close();
+          samples.length = 0;
+          $("pidApply").disabled = true;
+          return;
+        }
+        pidTimer = setInterval(drawPid, 150);
+        if (pidSocket) return;
+        lastSample = -Infinity;
+        $("pidMessage").textContent = "Ожидаю данные колёс…";
+        const ws = new WebSocket(
+          (location.protocol === "https:" ? "wss://" : "ws://") +
+            location.host +
+            "/ws",
+        );
+        pidSocket = ws;
+        ws.onmessage = ({ data }) => {
+          if (ws !== pidSocket) return;
+          if (pidAck && data === "OK: Coefficients updated") {
+            clearTimeout(pidAck);
+            pidAck = null;
+            $("pidMessage").textContent = "ESP32 подтвердила настройку";
+          }
+          const match = /SPD L=(-?[\d.]+) mm\/s R=(-?[\d.]+) mm\/s/.exec(data);
+          if (!match) return;
+          if (lastSample === -Infinity)
+            $("pidMessage").textContent =
+              "Применяйте коэффициенты на остановленном роботе.";
+          lastSample = performance.now();
+          const ref = / REF L=(-?[\d.]+) R=(-?[\d.]+)/.exec(data);
+          samples.push([
+            lastSample,
+            Number(match[1]),
+            Number(match[2]),
+            ref ? Number(ref[1]) : null,
+            ref ? Number(ref[2]) : null,
+          ]);
+        };
+        ws.onclose = () => {
+          if (ws !== pidSocket) return;
+          pidSocket = null;
+          $("pidApply").disabled = true;
+          $("pidMessage").textContent = "Нет связи с контроллером";
+          pidRetry = setTimeout(syncPid, 2000);
+        };
+      }
+      $("pidPanel").ontoggle = syncPid;
+      document.addEventListener("visibilitychange", syncPid);
+      $("pidApply").onclick = () => {
+        drawPid();
+        if ($("pidApply").disabled) return;
+        pidSocket.send(
+          "SET_COEFF " + gains.map((input) => input.value).join(" "),
+        );
+        $("pidApply").disabled = true;
+        $("pidMessage").textContent = "Жду подтверждения ESP32…";
+        pidAck = setTimeout(() => {
+          pidAck = null;
+          $("pidMessage").textContent = "Нет подтверждения от ESP32";
+        }, 2000);
+      };
+      const shutdownDialog = $("shutdownDialog");
+      let shownAlert = null,
+        settingsVersion = 0;
+      function showShutdown() {
+        release();
+        closeQuick(false);
+        historyDialog.close();
+        if (!shutdownDialog.open) shutdownDialog.showModal();
+      }
+      $("hideShutdown").onclick = () => shutdownDialog.close();
+      $("shutdownPending").onclick = showShutdown;
+      $("cancelShutdown").onclick = async () => {
+        const id = shownAlert;
+        if (!id || !state) return;
+        $("cancelShutdown").setAttribute("aria-busy", "true");
+        $("cancelShutdown").disabled = true;
+        try {
+          await post({ op: "cancel_shutdown", id });
+          settingsVersion++;
+          if (state?.shutdown_id === id) {
+            state.shutdown_id = state.shutdown_in = null;
+            renderSettings();
+            notify("Выключение отменено до следующего разряда");
+          }
+        } catch (e) {
+          if (shownAlert === id) $("shutdownError").textContent = e.message;
+        } finally {
+          $("cancelShutdown").removeAttribute("aria-busy");
+          $("cancelShutdown").disabled = !state;
+        }
+      };
+      function renderSettings() {
+        const id =
+          state?.auto_shutdown && Number.isFinite(state.shutdown_in)
+            ? state.shutdown_id
+            : null;
+        for (const [key, checked] of [
+          ["sounds", state?.sounds],
+          ["light", state?.light?.auto],
+          ["autoShutdown", state?.auto_shutdown],
+        ]) {
+          const el = $(key);
+          if (state) el.setAttribute("aria-checked", String(!!checked));
+          el.disabled =
+            !state || el.hasAttribute("aria-busy") || (key === "light" && !!id);
+        }
+        $("lamp").disabled = !state || $("light").disabled;
+        $("find").disabled =
+          !state || !!id || $("find").hasAttribute("aria-busy");
+        if (!state && shownAlert && !$("app").hidden) {
+          $("shutdownError").textContent =
+            "Нет связи. Проверьте зарядку робота.";
+          $("shutdownWarning").textContent = "—";
+          $("shutdownPending").textContent = "Низкий заряд · нет связи";
+          $("cancelShutdown").disabled = true;
+          return;
+        }
+        $("shutdownPending").hidden = !id;
+        if (!id) {
+          shownAlert = null;
+          shutdownDialog.close();
+          return;
+        }
+        const seconds = state.shutdown_in;
+        const time =
+          Math.floor(seconds / 60) +
+          ":" +
+          String(seconds % 60).padStart(2, "0");
+        $("shutdownPending").textContent = "До выключения Jetson · " + time;
+        if ($("shutdownWarning").textContent !== time)
+          $("shutdownWarning").textContent = time;
+        if (
+          shownAlert !== id ||
+          ($("cancelShutdown").disabled &&
+            !$("cancelShutdown").hasAttribute("aria-busy"))
+        ) {
+          $("shutdownError").textContent = "";
+          $("cancelShutdown").disabled = false;
+        }
+        if (shownAlert !== id) {
+          shownAlert = id;
+          showShutdown();
+        }
+      }
+      for (const [key, op] of [
+        ["sounds", "sounds"],
+        ["autoShutdown", "auto_shutdown"],
+      ]) {
+        $(key).onclick = async () => {
+          if (!state) return;
+          const el = $(key);
+          el.setAttribute("aria-busy", "true");
+          el.disabled = true;
+          const result = await run({ op, on: !state[op] });
+          if (result && state) {
+            state[op] = result.on;
+            settingsVersion++;
+          }
+          el.removeAttribute("aria-busy");
+          renderSettings();
+        };
+      }
+      function renderLight(light) {
+        $("lamp").setAttribute("aria-pressed", String(!!light.on));
+        $("lamp").title = light.on
+          ? "Выключить белый свет"
+          : "Включить белый свет на 100%";
+        $("lightHelp").textContent =
+          light.auto && light.manual
+            ? "На паузе, пока фонарик включён вручную"
+            : "Включает белый свет в темноте";
+        renderSettings();
+        syncQuick();
+      }
+      async function changeLight(command) {
+        $("light").setAttribute("aria-busy", "true");
+        $("lamp").disabled = $("light").disabled = true;
+        const light = await run(command);
+        $("light").removeAttribute("aria-busy");
+        if (light && state) {
+          settingsVersion++;
+          state.light = light;
+          renderLight(light);
+        } else renderSettings();
+      }
+      $("light").onclick = () =>
+        changeLight({ op: "light", auto: !state.light.auto });
+      $("lamp").onclick = () =>
+        changeLight({ op: "lamp", on: !state.light.on });
+
+      // The registry is the allowlist. Only these existing controls may run;
+      // assigning a slot never sends a robot command.
+      const quick = $("quickActions"),
+        menu = $("quickMenu"),
+        pencil = $("quickEdit");
+      const quickKey = "tb.quickActions";
+      const editIcon = pencil.firstElementChild,
+        doneIcon = quickIcon("M4 12l5 5L20 6");
+      function quickIcon(path) {
+        const svg = $("lamp").querySelector("svg").cloneNode(false);
+        const shape = document.createElementNS(svg.namespaceURI, "path");
+        shape.setAttribute("d", path);
+        svg.append(shape);
+        return svg;
+      }
+      const actions = new Map([
+        ["lamp", ["Фонарик", $("lamp").querySelector("svg")]],
+        ["find", ["Найти робота", $("find").querySelector("svg")]],
+        ["stop", ["Стоп", quickIcon("M5 5h14v14H5Z")]],
+        [
+          "reboot",
+          ["Перезагрузить", quickIcon("M3 5v5h5M3.3 10a9 9 0 1 1 .3 5")],
+        ],
+        [
+          "shutdown",
+          ["Выключить", quickIcon("M12 2v10M6.5 5.5a9 9 0 1 0 11 0")],
+        ],
+      ]);
+      let bindings = Array(8).fill(null),
+        editingQuick = false,
+        choosing = null,
+        holdTimer,
+        quickSaving = false,
+        quickGeneration = 0,
+        checkedLegacy = false;
+
+      function quickLayout(values) {
+        return bindings.map((_, i) =>
+          actions.has(values[i]) ? values[i] : null,
+        );
+      }
+      function receiveQuick(layout) {
+        // An explicitly cleared toolbar is still a shared layout. Only import
+        // from the first browser with real assignments on an unconfigured robot.
+        if (layout === null && !checkedLegacy) {
+          checkedLegacy = true;
+          try {
+            const saved = JSON.parse(localStorage.getItem(quickKey));
+            if (Array.isArray(saved)) {
+              const initial = quickLayout(saved);
+              if (initial.some(Boolean)) saveQuick({ initial });
+            }
+          } catch {
+            // Local storage is optional and is never needed for new assignments.
+          }
+        }
+        if (!Array.isArray(layout)) return;
+        if (!checkedLegacy || quickSaving) {
+          checkedLegacy = true;
+          try {
+            localStorage.removeItem(quickKey);
+          } catch {
+            // The robot already has a layout, even if storage is disabled.
+          }
+        }
+        const updated = quickLayout(layout);
+        if (updated.every((id, i) => id === bindings[i])) return;
+        const changedInMenu =
+          choosing !== null && updated[choosing] !== bindings[choosing];
+        bindings = updated;
+        if (changedInMenu) closeQuick(false);
+        else paintQuick();
+      }
+      async function saveQuick(change) {
+        if (quickSaving) return;
+        quickSaving = true;
+        syncQuick();
+        try {
+          const result = await post(change, "/api/quick-actions");
+          if (!Array.isArray(result.quick_actions)) throw Error();
+          receiveQuick(result.quick_actions);
+        } catch {
+          notify("Не удалось сохранить кнопки на роботе. Повторите попытку.");
+        } finally {
+          // Ignore telemetry requests started before the write completed.
+          quickGeneration++;
+          quickSaving = false;
+          syncQuick();
+        }
+      }
+      const slots = bindings.map((_, i) => {
+        const slot = document.createElement("button");
+        slot.className = "quick-slot";
+        slot.setAttribute("aria-controls", menu.id);
+        slot.setAttribute("aria-haspopup", "menu");
+        quick.insertBefore(slot, pencil);
+        let held = false,
+          downAction;
+        slot.onpointerdown = (e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          held = false;
+          downAction = bindings[i];
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(() => {
+            held = true;
+            chooseQuick(i);
+          }, 550);
+        };
+        slot.onpointercancel =
+          slot.onpointerup =
+          slot.onpointerleave =
+            () => clearTimeout(holdTimer);
+        slot.oncontextmenu = (e) => {
+          e.preventDefault();
+          clearTimeout(holdTimer);
+          held = true;
+          chooseQuick(i);
+        };
+        slot.onclick = (e) => {
+          // Never run an action that another device changed during a press.
+          if (e.detail && (held || downAction !== bindings[i])) return;
+          if (choosing === i) return closeQuick();
+          const id = bindings[i];
+          if (!id || editingQuick || choosing !== null) return chooseQuick(i);
+          if (!slot.disabled) $(id).click();
+        };
+        return slot;
+      });
+      function syncQuick() {
+        quick.hidden = $("app").hidden;
+        for (const [i, slot] of slots.entries()) {
+          const id = bindings[i];
+          const busy = (quickSaving && id !== "stop") || (id && $(id).disabled);
+          slot.disabled = !state || (!!restart && id !== "stop") || !!busy;
+          if (id === "lamp")
+            slot.setAttribute(
+              "aria-pressed",
+              $("lamp").getAttribute("aria-pressed"),
+            );
+          else slot.removeAttribute("aria-pressed");
+          if (busy) slot.setAttribute("aria-busy", "true");
+          else slot.removeAttribute("aria-busy");
+        }
+        pencil.disabled = !state || !!restart || quickSaving;
+        if (
+          (quick.hidden || pencil.disabled) &&
+          (editingQuick || choosing !== null)
+        )
+          closeQuick(false);
+      }
+      function paintQuick() {
+        pencil.hidden = !bindings.some(Boolean);
+        pencil.title = editingQuick ? "Готово" : "Изменить быстрые действия";
+        pencil.setAttribute("aria-label", pencil.title);
+        pencil.setAttribute("aria-pressed", String(editingQuick));
+        pencil.replaceChildren(editingQuick ? doneIcon : editIcon);
+        quick.classList.toggle("editing", editingQuick && choosing === null);
+        for (const [i, slot] of slots.entries()) {
+          const id = bindings[i],
+            action = actions.get(id);
+          const label = action ? action[0] : "Назначить действие";
+          slot.dataset.action = id || "";
+          slot.classList.toggle("empty", !action);
+          slot.replaceChildren(action ? action[1].cloneNode(true) : "+");
+          slot.setAttribute("aria-expanded", String(i === choosing));
+          slot.setAttribute("aria-label", "Кнопка " + (i + 1) + " · " + label);
+          slot.title =
+            id && !editingQuick
+              ? label + " · Удерживайте для замены"
+              : "Выбрать действие для кнопки " + (i + 1);
+        }
+        syncQuick();
+      }
+      function closeQuick(focus = true) {
+        clearTimeout(holdTimer);
+        if (choosing === null && !editingQuick) return;
+        const slot = slots[choosing];
+        choosing = null;
+        editingQuick = false;
+        menu.hidden = true;
+        paintQuick();
+        if (focus) slot?.focus({ preventScroll: true });
+      }
+      function chooseQuick(i) {
+        if (quickSaving || restart || slots[i].disabled) return;
+        release();
+        choosing = i;
+        menu.replaceChildren();
+        const option = (id, label, icon) => {
+          const item = document.createElement("button");
+          item.dataset.action = id;
+          item.append(icon.cloneNode(true), label);
+          item.setAttribute(
+            "role",
+            id === "clear" ? "menuitem" : "menuitemradio",
+          );
+          if (id !== "clear")
+            item.setAttribute("aria-checked", String(bindings[i] === id));
+          item.onclick = () => {
+            closeQuick();
+            saveQuick({ slot: i, action: id === "clear" ? null : id });
+          };
+          menu.append(item);
+        };
+        for (const [id, [label, icon]] of actions) {
+          if (id === "reboot") {
+            const line = document.createElement("div");
+            line.className = "line";
+            menu.append(line);
+          }
+          option(id, label, icon);
+        }
+        if (bindings[i])
+          option("clear", "Очистить кнопку", quickIcon("M6 6l12 12M6 18 18 6"));
+        menu.hidden = false;
+        paintQuick();
+        (
+          menu.querySelector('[aria-checked="true"]') ||
+          menu.querySelector("button")
+        ).focus({ preventScroll: true });
+      }
+      pencil.onclick = () => {
+        if (editingQuick || choosing !== null) return closeQuick(false);
+        release();
+        editingQuick = true;
+        paintQuick();
+      };
+      function dismissQuick(e) {
+        if (!quick.contains(e.target) && (editingQuick || choosing !== null))
+          closeQuick(false);
+      }
+      document.addEventListener("pointerdown", dismissQuick, true);
+      document.addEventListener("focusin", dismissQuick);
+      window.addEventListener("blur", () => closeQuick(false));
+      const watchQuick = new MutationObserver(syncQuick);
+      for (const id of actions.keys())
+        watchQuick.observe($(id), {
+          attributes: true,
+          attributeFilter: ["disabled"],
+        });
+      paintQuick();
+
+      const pad = $("pad"),
+        knob = $("knob");
+      const stickRadius = () =>
+        Math.max(1, (pad.clientWidth - knob.offsetWidth) / 2);
+      let lastTap = null,
+        level = 0;
+      let pointerArmed = false,
+        socket = null,
+        velocity = [0, 0],
+        pressed = "";
+      function release() {
+        lastTap = null;
+        level = 0;
+        pointerArmed = false;
+        const s = socket;
+        socket = null;
+        if (pressed) $(pressed).classList.remove("held");
+        pressed = "";
+        velocity = [0, 0];
+        knob.style.transform = "";
+        knob.textContent = "";
+        if (s) {
+          if (s.readyState === 1) s.send(JSON.stringify({ held: false }));
+          s.close();
+        }
+      }
+      function canDrive() {
+        return (
+          state &&
+          !restart &&
+          !state.manual_fault &&
+          tab === "control" &&
+          ["manual", "idle"].includes(state.mode)
+        );
+      }
+      function hold(x, y) {
+        if (!canDrive()) return release();
+        const [maxLinear, maxTurn] = state.manual_limits || [0.22, 0.8];
+        velocity = [-y * maxLinear, -x * maxTurn];
+        const radius = stickRadius();
+        knob.style.transform = `translate(${x * radius}px,${y * radius}px)`;
+        knob.textContent = Math.round(100 * Math.hypot(x, y)) + "%";
+        if (socket) return;
+        const s = new WebSocket(
+          (location.protocol === "https:" ? "wss:" : "ws:") +
+            "//" +
+            location.host +
+            "/drive",
+        );
+        socket = s;
+        s.onmessage = (e) => {
+          if (socket === s && s.readyState === 1)
+            s.send(
+              JSON.stringify({
+                held: true,
+                velocity,
+                nonce: JSON.parse(e.data).nonce,
+              }),
+            );
+        };
+        s.onclose = () => {
+          if (socket === s) release();
+        };
+      }
+      function joystick(e) {
+        const b = pad.getBoundingClientRect();
+        const x = e.clientX - b.left - b.width / 2,
+          y = e.clientY - b.top - b.height / 2;
+        const distance = Math.hypot(x, y),
+          radius = b.width / 2;
+        const dead = Math.min(6, radius * 0.15);
+        if (distance <= dead) return hold(0, 0);
+        // Snap near the axes. Tiny pointer jitter otherwise changes both
+        // wheel targets and resets the ESP32's integral on every sample.
+        const magnitude =
+          distance >= radius - 1 ? 1 : (distance - dead) / (radius - dead);
+        if (Math.abs(y) <= 0.22 * Math.abs(x))
+          return hold(Math.sign(x) * magnitude, 0);
+        if (Math.abs(x) <= 0.22 * Math.abs(y))
+          return hold(0, Math.sign(y) * magnitude);
+        hold((x / distance) * magnitude, (y / distance) * magnitude);
+      }
+      pad.onpointerdown = (e) => {
+        if (
+          !e.isPrimary ||
+          e.button !== 0 ||
+          pressed ||
+          pointerArmed ||
+          !canDrive()
+        )
+          return;
+        lastTap = null;
+        pointerArmed = true;
+        pad.setPointerCapture(e.pointerId);
+        joystick(e);
+      };
+      pad.onpointermove = (e) => {
+        if (pointerArmed && pad.hasPointerCapture(e.pointerId)) joystick(e);
+      };
+      pad.onpointerup =
+        pad.onpointercancel =
+        pad.onlostpointercapture =
+          (e) => {
+            if (pointerArmed && e.isPrimary) release();
+          };
+      window.addEventListener("blur", release);
+      window.addEventListener("pagehide", release);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) release();
+      });
+      const keys = {
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+      };
+      window.onkeydown = (e) => {
+        if ($("mapDialog").open || shutdownDialog.open || historyDialog.open)
+          return;
+        if (e.key === "Escape" && (editingQuick || choosing !== null)) {
+          e.preventDefault();
+          return closeQuick();
+        }
+        if (e.key === "Escape" && !vision.hidden) {
+          $("closeVision").click();
+          return;
+        }
+        if ((editingQuick || choosing !== null) && keys[e.key]) {
+          e.preventDefault();
+          if (choosing === null) return;
+          const options = Array.from(menu.querySelectorAll("button"));
+          const step = ["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 1;
+          options[
+            (options.indexOf(document.activeElement) + step + options.length) %
+              options.length
+          ].focus();
+          return;
+        }
+        if (
+          e.code === "Space" &&
+          !["INPUT", "SELECT"].includes(e.target.tagName)
+        ) {
+          e.preventDefault();
+          if (!e.repeat) $("stop").click();
+          return;
+        }
+        if (
+          tab !== "control" ||
+          !keys[e.key] ||
+          vision.contains(e.target) ||
+          e.target.matches?.("input, select, textarea")
+        )
+          return;
+        e.preventDefault();
+        if (e.repeat || pointerArmed || !canDrive()) return;
+        level =
+          !pressed &&
+          lastTap?.key === e.key &&
+          performance.now() - lastTap.at <= 600
+            ? Math.min(lastTap.level + 1, 3)
+            : 0;
+        lastTap = null;
+        if (pressed) $(pressed).classList.remove("held");
+        pressed = e.key;
+        $(pressed).classList.add("held");
+        const strength = [0.25, 0.5, 0.75, 1][level];
+        const [x, y] = keys[e.key];
+        hold(x * strength, y * strength);
+      };
+      window.onkeyup = (e) => {
+        if (pressed !== e.key) return;
+        const tap = { key: pressed, level, at: performance.now() };
+        release();
+        lastTap = tap;
+      };
+      function list() {
+        const key = JSON.stringify(state.items);
+        if (key === lastItems) return;
+        lastItems = key;
+        $("places").replaceChildren();
+        $("objects").replaceChildren();
+        $("mapDeletes").replaceChildren();
+        for (const [i, it] of state.items.entries()) {
+          const row = document.createElement("div");
+          row.className = "spread";
+          const label = document.createElement("span");
+          label.textContent = it.name;
+          row.append(
+            label,
+            button("Изменить", () => {
+              clearEditor();
+              editing = { index: i, original: JSON.stringify(it) };
+              // Preserve the type of previously saved carpets without offering it for new objects.
+              if (it.kind === "carpet") {
+                const legacy = new Option("Ковёр", it.kind);
+                legacy.hidden = true;
+                $("kind").add(legacy);
+              }
+              $("name").value = it.name;
+              $("kind").value = it.kind;
+              draftYaw = it.yaw ?? 0;
+              draft = it.points.map((p) => p.slice());
+              render();
+              $("scene").scrollIntoView({ block: "start" });
+            }),
+          );
+          $("objects").append(row);
+          if (tab === "edit") {
+            const remove = button("", () => {
+              if (!state || gesture || panMode || tab !== "edit") return;
+              if (JSON.stringify(state.items) !== key)
+                return notify("Разметка изменилась. Выберите объект ещё раз");
+              if (confirm("Удалить «" + it.name + "»?"))
+                edit(
+                  state.items.filter((_, j) => j !== i),
+                  i,
+                );
+            });
+            remove.title = "Удалить «" + it.name + "»";
+            remove.setAttribute("aria-label", remove.title);
+            $("mapDeletes").append(remove);
+          }
+          if (it.kind === "room") {
+            $("places").append(
+              button(it.name, async () => {
+                const r = await run({ op: "destination", index: i });
+                if (r) {
+                  selected = { p: r.p, yaw: it.yaw ?? 0 };
+                  render();
+                }
+              }),
+            );
+          } else if (["point", "home"].includes(it.kind)) {
+            $("places").append(
+              button(it.name, () => {
+                selected = { p: it.points[0], yaw: it.yaw ?? 0 };
+                render();
+              }),
+            );
+          }
+        }
+      }
+      function render() {
+        if (restart) return paintRestart();
+        if (!state) return;
+        const s = state;
+        $("avoidKey").hidden = !s.avoid?.length && !s.contacts?.length;
+        $("mode").textContent = {
+          idle: "На месте",
+          depart: "Выезд с дока",
+          return: "К доку",
+          manual: "Ручное управление",
+          explore: "Исследование",
+          recover: "Выход из застревания",
+          detour: "Поиск объезда",
+          navigate: "В пути",
+        }[s.mode];
+        const powerReady =
+          s.odom_age != null &&
+          s.odom_age <= 0.35 &&
+          s.manual_fault !== "Нет данных питания" &&
+          Number.isFinite(s.voltage);
+        const charging = powerReady && s.charging_likely === true;
+        $("charging").hidden = !charging;
+        const voltage = powerReady ? s.voltage.toFixed(2) + " В" : "—";
+        $("power").textContent =
+          powerReady && Number.isFinite(s.battery_percent)
+            ? s.battery_percent + "%"
+            : "—";
+        $("batteryStats").textContent = powerReady
+          ? $("power").textContent + " · " + voltage
+          : "—";
+        $("amps").textContent =
+          powerReady && s.current != null ? s.current + " А" : "—";
+        $("power").title = powerReady ? voltage : "Нет данных питания";
+        if (
+          aligning &&
+          (!freshScan() || s.speed.some(Boolean) || s.cmd?.some(Boolean))
+        )
+          clearFit();
+        if (s.mode !== "idle" || !canSetPose(s)) {
+          if (aligning) gesture = selected = null;
+          clearFit();
+          aligning = false;
+        }
+        if (s.mode !== "idle") selected = null;
+        const target =
+          tab === "ride" && !aligning && !s.fault && s.mode === "idle" && s.pose
+            ? gesture?.target || selected
+            : null;
+        if (target !== routeTarget) previewRoute(target);
+        $("feedback").textContent =
+          (tab === "control" ? s.manual_fault : s.fault) ||
+          s.restart_error ||
+          target?.error ||
+          (tab === "control" && ["idle", "manual"].includes(s.mode)
+            ? ""
+            : s.events[0]?.text) ||
+          "";
+        $("speed").textContent =
+          Math.abs(s.speed[1]) > 0.04 && Math.abs(s.speed[0]) < 0.015
+            ? Math.round((s.speed[1] * 180) / Math.PI) + " °/с"
+            : Math.round(s.speed[0] * 1000) + " мм/с";
+        $("mapTitle").textContent = s.map
+          ? s.mapping
+            ? s.resuming
+              ? "Проверяю позицию…"
+              : s.scan_mismatch
+                ? "Карта на паузе"
+                : "Построение карты"
+            : s.locating
+              ? "Ищу положение"
+              : "Карта квартиры"
+          : "Ожидание карты";
+        $("mapping").hidden = !s.mapping || aligning || !!s.resuming;
+        $("activeMap").hidden = s.mapping || !s.saved_map;
+        $("activeMap").textContent = s.saved_map?.name || "";
+        if (s.mode !== "idle" && $("mapDialog").open) $("mapDialog").close();
+        $("reserve").hidden = s.mapping;
+        $("reserve").disabled = !!s.fault || s.mode !== "idle";
+        $("reserve").textContent =
+          "Возврат к доку · " + (s.armed ? "включён" : "выключен");
+        $("initial").hidden = !canSetPose(s);
+        $("initial").classList.toggle("primary", aligning || !!s.scan_mismatch);
+        $("explore").disabled = !!s.fault || s.mode !== "idle";
+        const picking = !!gesture?.target;
+        $("go").disabled =
+          picking ||
+          sending ||
+          !selected ||
+          !target?.route ||
+          !!s.fault ||
+          s.mode !== "idle";
+        $("go").setAttribute("aria-busy", String(!!routeRequest));
+        $("go").title =
+          target?.error ||
+          (routeRequest ? "Строю маршрут" : "Поехать в выбранную точку");
+        $("resetMap").disabled =
+          s.mode !== "idle" ||
+          !!s.updating ||
+          s.speed.some(Boolean) ||
+          !!s.cmd?.some(Boolean);
+        $("initial").textContent = aligning
+          ? s.mapping
+            ? "Продолжить построение карты"
+            : "Подтвердить позицию"
+          : "Указать позицию";
+        $("initial").disabled =
+          picking ||
+          sending ||
+          s.mode !== "idle" ||
+          !!s.updating ||
+          (aligning &&
+            (!!fitRequest ||
+              !selected ||
+              !freshScan() ||
+              s.speed.some(Boolean) ||
+              !!s.cmd?.some(Boolean)));
+        $("poseHelp").hidden = !aligning;
+        $("poseAngles").hidden = !selected;
+        $("cancelPose").hidden = !aligning;
+        $("places").hidden = aligning || !!s.scan_mismatch;
+        $("undoFit").hidden = !fitOriginal;
+        $("poseHint").className = fitOriginal
+          ? "green"
+          : fitMessage
+            ? "amber"
+            : "";
+        $("poseHint").textContent = !freshScan()
+          ? "Ожидаю свежий скан лидара"
+          : fitRequest
+            ? "Совмещаю скан со стенами…"
+            : fitMessage ||
+              ($("autoFit").checked
+                ? "Нажмите примерно там, где стоит робот. Если знаете направление, потяните стрелку."
+                : "Тяните за центр стрелки, чтобы сдвинуть скан. Для поворота нажмите рядом и потяните.");
+        if (aligning)
+          $("mapTitle").textContent = fitRequest
+            ? "Совмещаю скан…"
+            : fitOriginal
+              ? "Скан совмещён"
+              : "Уточнение позиции";
+        $("save").disabled = !s.map || !!s.scan_mismatch || s.mode !== "idle";
+        $("saved").textContent = s.saved
+          ? "Сохранено · " + (s.saved_map?.name || "карта")
+          : "";
+        for (const button of $("libraryList").querySelectorAll(
+          ".loadMap, .rename",
+        ))
+          button.disabled = $("resetMap").disabled;
+        const panHint =
+          "Перемещение карты. Нажмите кнопку со стрелками ещё раз, чтобы выбрать точку.";
+        renderLight(s.light);
+        $("cancelEdit").hidden = editing === null;
+        $("add").textContent =
+          editing === null ? "Добавить" : "Сохранить изменения";
+        $("rooms").disabled = editing !== null;
+        $("here").disabled = !s.pose || !single();
+        $("undo").disabled = !draft.length;
+        $("help").textContent = panMode
+          ? panHint
+          : single()
+            ? aimHint
+            : ($("kind").value === "wall"
+                ? "Укажите точки линии на карте."
+                : "Обведите область точками на карте.") +
+              " Точек · " +
+              draft.length +
+              (areaDraft()
+                ? " · Тяните за середину, чтобы переместить область, за вершины — чтобы изменить форму."
+                : draft.length
+                  ? " · Перетаскивайте оранжевые точки."
+                  : "");
+        $("add").disabled =
+          picking ||
+          !!gesture?.areaScale ||
+          draft.length < (single() ? 1 : $("kind").value === "wall" ? 2 : 3);
+        list();
+        draw();
+      }
+      async function poll() {
+        try {
+          const atRequest = restart,
+            quickAtRequest = quickGeneration,
+            settingsAtRequest = settingsVersion;
+          const r = await fetch("/api/home", {
+            signal: AbortSignal.timeout(2400),
+          });
+          if (r.status === 401) {
+            closeVision();
+            historyDialog.close();
+            endRestart();
+            clearRoute();
+            selected = null;
+            gesture = null;
+            release();
+            $("app").hidden = $("foot").hidden = true;
+            $("login").hidden = false;
+            $("battery").hidden = true;
+            $("charging").hidden = true;
+            $("power").textContent = $("power").title = "";
+            state = null;
+            renderSettings();
+            syncQuick();
+            $("connection").textContent = "Нужен код";
+            return;
+          }
+          if (!r.ok) {
+            if (restart && r.status === 503) {
+              const error = (await r.json().catch(() => ({}))).detail;
+              if (error && error !== "Ожидание ROS") {
+                endRestart();
+                notify(error);
+              }
+            }
+            throw Error();
+          }
+          const next = await r.json();
+          if (atRequest !== restart || settingsAtRequest !== settingsVersion)
+            return setTimeout(poll, 100);
+          $("battery").hidden = false;
+          if (next.restarting) {
+            beginRestart(next);
+            setTimeout(poll, 750);
+            return;
+          }
+          if (restart?.posting) return setTimeout(poll, 250);
+          if (restart && next.restart_error) notify(next.restart_error);
+          if (restart && !next.restart_error) {
+            beginRestart({ progress: 100, stage: "Карта получена" });
+            await new Promise((resolve) => setTimeout(resolve, 450));
+          }
+          if (mapSession !== next.map_session || restart) {
+            clearCosts();
+            endRestart();
+            closeLibrary();
+            $("mapDialog").close();
+            mapSession = next.map_session;
+            clearFit();
+            aligning = false;
+            selected = gesture = image = null;
+            clearRoute();
+            clearEditor();
+            key = lastItems = "";
+            scale = 1;
+            dx = dy = 0;
+            setPanMode(false);
+          }
+          const autoSaved =
+            state?.map_session === next.map_session &&
+            next.mapping &&
+            next.saved_map &&
+            state?.saved_map?.id !== next.saved_map.id &&
+            next.events[0]?.text === "Доступные границы исследованы";
+          if (state?.draft_id !== next.draft_id || next.resuming) {
+            clearFit();
+            clearRoute();
+            aligning = false;
+            selected = gesture = null;
+          }
+          state = next;
+          if (!quickSaving && quickAtRequest === quickGeneration)
+            receiveQuick(next.quick_actions);
+          refreshCosts();
+          renderSettings();
+          if (
+            autoSaved &&
+            !shownAlert &&
+            tab === "ride" &&
+            !$("mapDialog").open
+          ) {
+            nameMap(next.saved_map, true);
+            if (!$("libraryList").hidden) showLibrary();
+          }
+          $("app").hidden = $("foot").hidden = false;
+          $("login").hidden = true;
+          $("connection").textContent = "● На связи";
+          $("connection").className = "green";
+          if (state.map && key !== state.map.revision) {
+            const img = new Image();
+            img.src = "/api/map.png?r=" + state.map.revision;
+            await img.decode();
+            if (restart || !state?.map) return setTimeout(poll, 350);
+            const c = document.createElement("canvas");
+            c.width = img.width;
+            c.height = img.height;
+            const q = c.getContext("2d");
+            q.drawImage(img, 0, 0);
+            const data = q.getImageData(0, 0, c.width, c.height);
+            for (let i = 0; i < data.data.length; i += 4) {
+              const val = data.data[i],
+                rgb =
+                  val < 60
+                    ? [179, 203, 216, 255]
+                    : val > 180
+                      ? [46, 68, 80, 255]
+                      : [0, 0, 0, 0];
+              data.data.set(rgb, i);
+            }
+            q.putImageData(data, 0, 0);
+            image = c;
+            key = state.map.revision;
+          }
+          render();
+        } catch {
+          release();
+          clearRoute();
+          if (restart) {
+            restart.stage = "Ожидаю связь с навигацией";
+            paintRestart();
+            $("connection").textContent = "Нет связи";
+            $("connection").className = "amber";
+            return setTimeout(poll, 1000);
+          }
+          $("go").hidden = true;
+          selected = null;
+          $("connection").className = "amber";
+          $("charging").hidden = true;
+          $("power").textContent = "—";
+          $("power").title = "";
+          $("batteryStats").textContent = $("amps").textContent = "—";
+          $("connection").textContent = "Нет связи";
+          $("feedback").textContent = "Ожидание бортовой системы";
+          $("go").disabled = $("explore").disabled = true;
+          gesture = null;
+          $("mapDeletes").hidden = true;
+          clearFit();
+          aligning = false;
+          state = null;
+          renderSettings();
+          syncQuick();
+          clearCosts();
+          draw();
+        }
+        setTimeout(poll, document.hidden ? 2200 : 350);
+      }
+      window.onresize = draw;
+      poll();
+    </script>
+  </body>
+</html>
