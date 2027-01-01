@@ -1,0 +1,55 @@
+> [Сборка TX2 в SolidWorks, размеры и варианты модернизации](../../docs/Turtlebot-SolidWorks.md)
+
+### Габаритный чертёж
+<a href="../../pics/v2_case/max_size_draw.jpg"><img src="../../pics/v2_case/max_size_draw.jpg" width="400" alt="Robot front view" /></a>
+
+### Сборка
+1. Приобрести все компоненты, указанные в [1. Список покупок (BOM)](BOM.md)<br>
+2. Напечатать все детали. Для печати моей версии использовал принтер Bambulab A1. Для получения STL файлов скачать [SolidWorks 2025 сборку](../../3d_models/turtlebot_tx2.SLDASM). Сохранить каждую деталь в формате STL, закинуть в Bambulab Studio/другой слайсер.
+Для печати потребуетя чёрный, белый, серый пластик, или другой цвет на ваше усмотрениеие. Суммарный вес пластика ~1.3 кг.
+3. Места под закладные гайки в пластик можно рассверлить до 4х мм (опционально, для более правильного вхождения горячей гайки в пластик)<br>
+<a href="../../pics/v2_case/assembly/drill_2.jpg"><img src="../../pics/v2_case/assembly/drill_2.jpg" width="200" alt="Robot front view" /></a>
+4. Места под 3мм винты также можно рассверлить, т.к. часто отверстия получаются меньше при печати, чем закладывается в 3д модели<br>
+<a href="../../pics/v2_case/assembly/drill.png"><img src="../../pics/v2_case/assembly/drill.png" width="200" alt="Robot front view" /></a>
+5. По фаскам под потайные винты можно пройтись зенкером для более гладкой поверхности<br>
+<a href="../../pics/v2_case/assembly/drill_3.jpg"><img src="../../pics/v2_case/assembly/drill_3.jpg" width="200" alt="Robot front view" /></a>
+6. Гайки в пластик лучше впаивать на температуре 300-350 градусов паяльника, предварительно вкрутив в гайку винт, чтобы пластик не попал на резьбу в процессе пайки<br>
+<a href="../../pics/v2_case/assembly/threaded_insert.png"><img src="../../pics/v2_case/assembly/threaded_insert.png" width="200" alt="Robot front view" /></a>
+7. Сразу после вплавления нужно остудить место пайки<br>
+<a href="../../pics/v2_case/assembly/cool.jpg"><img src="../../pics/v2_case/assembly/cool.jpg" width="200" alt="Robot front view" /></a>
+8. Корпус со всеми вставленными (кроме 2х, забыл) гайками в пластике. Также прикручены 2 магнита по углам<br>
+<a href="../../pics/v2_case/assembly/case.png"><img src="../../pics/v2_case/assembly/case.png" width="200" alt="Robot front view" /></a>
+9. В шариковые опоры, кронштейны для двигателей вставь резьбовые заклёпки, прикрути всё к корпусу винтами М3Х12<br>
+<a href="../../pics/v2_case/assembly/led_moto.png"><img src="../../pics/v2_case/assembly/led_moto.png" width="200" alt="Robot front view" /></a>
+9. Отрежь по 88 мм 4 шт алюминиевых профиля для led ленты, просревли в них отверстия, припаяй провода подходящей длины, соединив всё в цепочку. Учти, что адресная лента требует, чтобы от начала до конца номера светодиодов увеличивались, не обязательно последовательно.<br>
+**Важно** Отрезать нужно по 8 светодиодов на одну панель, но так, чтобы размеры мест под пайку были максиммального размера. Т.е. - не режь посередине контактных площадок. Лучше отрежь на один светодиод больше, а затем отрежь его, оставив его контактную площадку. Иначе - провода будут выламывать контактные площадки<br>
+<a href="../../pics/v2_case/assembly/led_ass.jpg"><img src="../../pics/v2_case/assembly/led_ass.jpg" width="200" alt="Robot front view" /></a>
+10. Вставь светодиодные панели в корпус, подключи источник питания, подключи микроконтроллер к din и gnd от светодиодных лент, запусти тест на проверку адресных лент ws2812b. Как вариант, можно подключить Flipper Zero, там есть уже готовая программа для проверки<br>
+<a href="../../pics/v2_case/assembly/led_check.jpg?raw=true"><img src="../../pics/v2_case/assembly/led_check.jpg?raw=true" width="200" alt="Robot front view" /></a>
+11. Собери корпус камеры<br>
+<a href="../../pics/v2_case/assembly/cam_front_.png"><img src="../../pics/v2_case/assembly/cam_front_.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/v2_case/assembly/cam_.png"><img src="../../pics/v2_case/assembly/cam_.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/v2_case/assembly/cam_ass.png"><img src="../../pics/v2_case/assembly/cam_ass.png" width="200" alt="Robot front view" /></a>
+12. Подключи все +5В провода и GND от +5В устройств в клеммы - они удобны в случае, если потребуется чтото добавить. И это точно лучше, чем паять всё в один толстый пучок. Припаяй minijack разъём к динамику. Также нужно распаять пружинные контакты, кнопку выключения (не показана на фото, будет ниже)<br>
+<a href="../../pics/v2_case/assembly/wire_ass_bot.jpg"><img src="../../pics/v2_case/assembly/wire_ass_bot.jpg" width="200" alt="Robot front view" /></a>
+13. Я не смог отобразить момент сборки корпусов под каждое устройство - ESP32, Jetson, и т.д., но если открыть сборку SolidWorks, то всё будет понятно. Только для zk-5ad драйвера - необходимо припаять 10КОм резистор между D0 и GND пинами.<br>
+<a href="../../pics/devices/ZK-5AD_resistor.jpg"><img src="../../pics/devices/ZK-5AD_resistor.jpg" width="200" alt="Robot front view" /></a><br>
+Без этого резистора при включенном питании и пустой прошивке  ESP32, у одно из колёс начинало вращаться самопроизвольно.<br>
+Также - стоит припаять 10мкФ конденсатор между пинами EN и GND на микроконтроллере.<br>
+<a href="../../pics/devices/esp32_cond_2.png"><img src="../../pics/devices/esp32_cond_2.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/devices/esp32_cond_1.png"><img src="../../pics/devices/esp32_cond_1.png" width="200" alt="Robot front view" /></a><br>
+Из-за того, что DCDC преобразователь (поз. 11 на [схеме](../../pics/connection_scheme.jpg)) выдают при включении не сразу +5В, а набирает его потихоньку, ESP32 постоянно зависает на моменте загрузки прошивки, и, пока не нажмёшь кнопку EN, ESP32 не загрузит прошивку. Конденсатор - отсрачивает запуск ESP32 по питанию, пока конденсатор не зарядится. В итоге, к моменту старта ESP32 напряжение уже будет нужным +5В.<br>
+На [схеме](../../pics/connection_scheme.jpg) на виде А можно посмотреть схему подключения резистора и конденсатора. **Обязательно соблюдай полярность подключения конденсатора!**
+14. Устанавливай остальные компоненты на свои стойки, только учти, что перед подключением питания, обязательно проверь напряжение на выходе каждого DCDC блока. Верхний должен выдавать +5В, нижний - +9В<br>
+<a href="../../pics/v2_case/assembly/dcdc_ass_check_5v.jpg"><img src="../../pics/v2_case/assembly/dcdc_ass_check_5v.jpg" width="200" alt="Robot front view" /></a><br>
+15. USB hub, USB аудиокарту с усилителем, адаптер от лидара я расположил под ESP32<br>
+16. Приклей WIFI и Bluetooth антенну, подключи к Jetson<br>
+17. Распечатай этикетки из [файла](../../docs/lables.pdf), вырежь, приклей к компонентам<br>
+18. В итоге, полностью собранный робот без крышек и докстанции выглядит так<br>
+<a href="../../pics/v2_case/assembly/full_ass_no_lids.png"><img src="../../pics/v2_case/assembly/full_ass_no_lids.png" width="200" alt="Robot front view" /></a>
+19. В сборе с магнитными крышками и док-станцией<br>
+<a href="../../pics/v2_case/assembly/turtle_no_lid.png"><img src="../../pics/v2_case/assembly/turtle_no_lid.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/v2_case/assembly/turtle_front.png"><img src="../../pics/v2_case/assembly/turtle_front.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/v2_case/assembly/button.png"><img src="../../pics/v2_case/assembly/button.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/v2_case/assembly/bot.png"><img src="../../pics/v2_case/assembly/bot.png" width="200" alt="Robot front view" /></a>
+<a href="../../pics/v2_case/assembly/doc_front.png"><img src="../../pics/v2_case/assembly/doc_front.png" width="200" alt="Robot front view" /></a>

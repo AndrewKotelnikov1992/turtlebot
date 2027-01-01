@@ -19,7 +19,7 @@
 
 ## Конструкция
 
-[Схема соединений](pics/connection_scheme.jpg) · [Сборки TX2 и NX](3d_models/) · [Wiki исходного проекта с перечнем компонентов](https://github.com/333brain333/turtlebot/wiki)
+[Схема соединений](pics/connection_scheme.jpg) · [Сборки TX2 и NX](3d_models/) · [Вся Wiki](docs/wiki/Index.md) · [Компоненты](docs/wiki/BOM.md) · [Сборка](docs/wiki/Assembly.md)
 
 |**Общий вид**|**Внутри робота**|**Вид снизу**|
 |------------------------------------------|-----------------------------|-----------------------------|
